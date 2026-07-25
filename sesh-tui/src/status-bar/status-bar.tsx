@@ -14,6 +14,7 @@ export function StatusBar(props: BoxProps) {
   async function handleSettingsDialog() {
     const response = await dialog.prompt<UserSettings & InteractiveDialogState>(
       {
+        // FOR SOLID: content: ContentAccessor where ContentAccessor: () => JSX
         content: (ctx) => () => <SettingsDialog ctx={ctx} />,
       },
     );
