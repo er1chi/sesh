@@ -1,15 +1,17 @@
-import { createSignal } from "solid-js";
-import { useDialogKeyboard } from "@opentui-ui/dialog/solid";
+import { createSignal, type Ref } from "solid-js";
+import { useDialogKeyboard } from "@tuiparts/dialog/solid";
 
-import type { PromptContext } from "@opentui-ui/dialog/solid";
+import type { PromptContext } from "@tuiparts/dialog/solid";
 import type { InteractiveDialogState, UserSettings } from "../types";
+import type { InputRenderable } from "@opentui/core";
 
 interface ISettingsDialog {
   ctx: PromptContext<UserSettings & InteractiveDialogState>;
 }
 
 export function SettingsDialog({ ctx }: ISettingsDialog) {
-  const [isDirty, setIsDirty] = createSignal(false)
+  const [isDirty, setIsDirty] = createSignal(false);
+  let inputRefs: Ref<InputRenderable | undefined>[] = [];
 
   useDialogKeyboard((key) => {
     if (key.ctrl) {
@@ -20,14 +22,18 @@ export function SettingsDialog({ ctx }: ISettingsDialog) {
       if (key.name === "return") {
         ctx.resolve({
           settings: false,
-          isDirty: isDirty()
+          theme: "theme",
+          isDirty: isDirty(),
         });
       }
     }
   }, ctx.dialogId);
 
   return (
-    <box>
+    <box flexDirection="column">
+      <box>
+        <input />
+      </box>
       <box
         flexDirection="row"
         justifyContent="space-between"

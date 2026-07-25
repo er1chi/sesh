@@ -3,18 +3,22 @@
   "module": "index.ts",
   "type": "module",
   "private": true,
+  "scripts": {
+    "start": "bun run index.tsx"
+  },
   "devDependencies": {
     "@types/bun": "latest"
   },
   "peerDependencies": {
-    "typescript": "^5"
+    "typescript": "^7"
   },
   "dependencies": {
-    "@opentui-ui/dialog": "^0.1.2",
-    "@opentui-ui/toast": "^0.0.5",
-    "@opentui/core": "^0.2.0",
-    "@opentui/keymap": "^0.2.0",
-    "@opentui/solid": "^0.2.0",
-    "solid-js": "^1.9.12"
+    "@opentui/core": "^0.4.5",
+    "@opentui/keymap": "^0.4.5",
+    "@opentui/solid": "^0.4.5",
+    "@tuiparts/dialog": "./vendor/tuiparts-dialog",
+    "@tuiparts/solid": "0.0.3",
+    "@tuiparts/toast": "./vendor/tuiparts-toast",
+    "solid-js": "^1.9.14"
   }
 }

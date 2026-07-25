@@ -1,48 +1,21 @@
-import { useDialog } from "@opentui-ui/dialog/solid";
-import { useKeyboard, type BoxProps } from "@opentui/solid";
-import { For } from "solid-js";
-import { SettingsDialog } from "./components/settings-dialog";
-import {
-  options,
-  type UserSettings,
-  type InteractiveDialogState,
-} from "./types";
+import { colors, type Zone } from "@/types";
 
-export function StatusBar(props: BoxProps) {
-  const dialog = useDialog();
+interface StatusBarProps {
+  zone: Zone;
+}
 
-  async function handleSettingsDialog() {
-    const response = await dialog.prompt<UserSettings & InteractiveDialogState>(
-      {
-        // FOR SOLID: content: ContentAccessor where ContentAccessor: () => JSX
-        content: (ctx) => () => <SettingsDialog ctx={ctx} />,
-      },
-    );
-
-    if (!response || !response.isDirty) return
-    // Maybe toast message: "No changes made." or similar
-
-    // await saveUpdatedSettings()
-    // toast("Saved updated settings")
-  }
-
-  useKeyboard(async (evt) => {
-    if (evt.name === "0") {
-      await handleSettingsDialog();
-    }
-  });
-
+export function StatusBar(props: StatusBarProps) {
   return (
-    <box {...props}>
-      <For each={options}>
-        {(option, idx) => {
-          return (
-            <text>
-              [{idx()}] {option}
-            </text>
-          );
-        }}
-      </For>
+    <box
+      height={1}
+      marginTop={1}
+      flexDirection="row"
+      justifyContent="space-between"
+    >
+      <text fg={colors.dim}>
+        / search  ·  0/1 panels  ·  j/k rows  ·  h/l panel  ·  Tab controls  ·  Esc quit
+      </text>
+      <text fg={colors.blue}>{props.zone}</text>
     </box>
   );
 }

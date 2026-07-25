@@ -7,6 +7,7 @@
     "moduleDetection": "force",
     "jsx": "preserve",
     "jsxImportSource": "@opentui/solid",
+    "types": ["bun"],
 
     "allowJs": true,
     "paths": {
