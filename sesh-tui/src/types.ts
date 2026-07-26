@@ -1,5 +1,5 @@
 export const APP_NAME = "sesh";
-export const APP_HEIGHT = 25;
+export const APP_HEIGHT = 30;
 
 export type Zone = "search" | "toolbar" | "hosts" | "sessions" | "resume";
 

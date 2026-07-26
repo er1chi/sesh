@@ -113,7 +113,7 @@ export function App() {
       />
       <Toolbar active={zone() === "toolbar"} />
 
-      <box height={13} marginTop={1} flexDirection="row" gap={1}>
+      <box height={18} marginTop={1} flexDirection="row" gap={1}>
         <HostsPanel active={zone() === "hosts"} />
         <SessionsPanel
           sessions={sessions}
