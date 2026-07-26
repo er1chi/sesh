@@ -2,7 +2,7 @@ import { createSignal, type Ref } from "solid-js";
 import { useDialogKeyboard } from "@tuiparts/dialog/solid";
 
 import type { PromptContext } from "@tuiparts/dialog/solid";
-import type { InteractiveDialogState, UserSettings } from "../types";
+import type { InteractiveDialogState, UserSettings } from "./types";
 import type { InputRenderable } from "@opentui/core";
 
 interface ISettingsDialog {

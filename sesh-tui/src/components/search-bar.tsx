@@ -1,14 +1,22 @@
 import { useActiveFocus } from "@/hooks/use-active-focus";
 import { colors } from "@/types";
 import type { InputRenderable } from "@opentui/core";
+import { useBindings } from "@opentui/keymap/solid";
 import { createSignal } from "solid-js";
 
 interface SearchBarProps {
   active: boolean;
+  onSubmit: () => void;
 }
 
 export function SearchBar(props: SearchBarProps) {
   const [input, setInput] = createSignal<InputRenderable>();
+
+  useBindings(() => ({
+    target: input,
+    commands: [{ name: "search.submit", run: () => props.onSubmit() }],
+    bindings: [{ key: "return", cmd: "search.submit" }],
+  }));
 
   useActiveFocus(() => props.active, input);
 

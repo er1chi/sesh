@@ -1,5 +1,5 @@
 import { useActiveFocus } from "@/hooks/use-active-focus";
-import { Button } from "@/shared/ui/button";
+import { Button } from "@/components/button";
 import { colors } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable } from "@opentui/core";

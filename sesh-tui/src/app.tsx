@@ -1,8 +1,8 @@
-import { HostsPanel } from "@/hosts-panel/hosts-panel";
-import { MainView } from "@/main-view/main-view";
-import { SearchBar } from "@/search-bar/search-bar";
-import { StatusBar } from "@/status-bar/status-bar";
-import { Toolbar } from "@/toolbar/toolbar";
+import { SearchBar } from "@/components/search-bar";
+import { StatusBar } from "@/components/status-bar";
+import { Toolbar } from "@/components/toolbar";
+import { HostsPanel } from "@/panels/hosts/hosts-panel";
+import { SessionsPanel } from "@/panels/sessions/sessions-panel";
 import { APP_NAME, colors, sessions, type Zone } from "@/types";
 import { moveInList } from "@/utils/navigation";
 import {
@@ -10,13 +10,16 @@ import {
   useBindings,
 } from "@opentui/keymap/solid";
 import { useRenderer } from "@opentui/solid";
-import { createSignal, onMount } from "solid-js";
+import { createEffect, createSignal, onMount } from "solid-js";
 
 const zones: Zone[] = ["search", "toolbar", "hosts", "sessions", "resume"];
+type PanelZone = Extract<Zone, "hosts" | "sessions">;
 
 export function App() {
   const renderer = useRenderer();
   const [zone, setZone] = createSignal<Zone>("sessions");
+  const [lastFocusedPanel, setLastFocusedPanel] =
+    createSignal<PanelZone>("sessions");
   const navigationEnabled = reactiveMatcherFromSignal(
     zone,
     (current) => current !== "search",
@@ -30,6 +33,13 @@ export function App() {
     setZone((current) => moveInList(zones, current, offset));
   };
 
+  createEffect(() => {
+    const currentZone = zone();
+    if (currentZone === "hosts" || currentZone === "sessions") {
+      setLastFocusedPanel(currentZone);
+    }
+  });
+
   onMount(() => renderer.setTerminalTitle(APP_NAME));
 
   useBindings(() => ({
@@ -41,7 +51,7 @@ export function App() {
         name: "app.escape",
         run() {
           if (zone() === "search") {
-            setZone("sessions");
+            setZone(lastFocusedPanel());
           } else {
             renderer.destroy();
           }
@@ -97,12 +107,15 @@ export function App() {
         </box>
       </box>
 
-      <SearchBar active={zone() === "search"} />
+      <SearchBar
+        active={zone() === "search"}
+        onSubmit={() => setZone("sessions")}
+      />
       <Toolbar active={zone() === "toolbar"} />
 
       <box height={13} marginTop={1} flexDirection="row" gap={1}>
         <HostsPanel active={zone() === "hosts"} />
-        <MainView
+        <SessionsPanel
           sessions={sessions}
           active={
             zone() === "sessions"

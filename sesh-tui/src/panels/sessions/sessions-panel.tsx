@@ -1,5 +1,5 @@
 import { useActiveFocus } from "@/hooks/use-active-focus";
-import { Button } from "@/shared/ui/button";
+import { Button } from "@/components/button";
 import { colors, type Session } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable } from "@opentui/core";
@@ -41,14 +41,14 @@ function SessionRow(props: SessionRowProps) {
   );
 }
 
-type MainViewZone = "sessions" | "resume" | null;
+type SessionsPanelZone = "sessions" | "resume" | null;
 
-interface MainViewProps {
+interface SessionsPanelProps {
   sessions: Session[];
-  active: MainViewZone;
+  active: SessionsPanelZone;
 }
 
-export function MainView(props: MainViewProps) {
+export function SessionsPanel(props: SessionsPanelProps) {
   const [sessionsPanel, setSessionsPanel] = createSignal<BoxRenderable>();
   const [resumeControls, setResumeControls] = createSignal<BoxRenderable>();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
