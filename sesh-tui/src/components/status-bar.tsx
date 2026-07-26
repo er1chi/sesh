@@ -13,7 +13,7 @@ export function StatusBar(props: StatusBarProps) {
       justifyContent="space-between"
     >
       <text fg={colors.dim}>
-        / search  ·  0/1 panels  ·  j/k rows  ·  h/l panel  ·  Tab controls  ·  Esc quit
+        / search  ·  0/1 panels  ·  j/k rows  ·  Enter open/connect  ·  h/l panel  ·  Tab controls  ·  Esc quit
       </text>
       <text fg={colors.blue}>{props.zone}</text>
     </box>

@@ -21,18 +21,21 @@ describe("parseSshHosts", () => {
         name: "work",
         detail: "ssh · deploy@ssh.example.com:2200",
         count: "—",
+        address: "ssh.example.com",
       },
       {
         kind: "ssh",
         name: "staging",
         detail: "ssh · deploy@ssh.example.com:2200",
         count: "—",
+        address: "ssh.example.com",
       },
       {
         kind: "ssh",
         name: "personal",
         detail: "ssh · personal.example.com",
         count: "—",
+        address: "personal.example.com",
       },
     ]);
   });
@@ -55,6 +58,7 @@ describe("parseSshHosts", () => {
         name: "server",
         detail: "ssh · first@server",
         count: "—",
+        address: "server",
       },
     ]);
   });

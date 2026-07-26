@@ -3,56 +3,51 @@ import { colors, type Host } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
+import { useDialog } from "@tuiparts/dialog/solid";
 import { createEffect, createSignal, onMount } from "solid-js";
+import {
+  ConnectHostDialog,
+  type ConnectHostResult,
+} from "./components/connect-host-dialog";
+import { HostRow } from "./components/host-row";
 import { discoverHosts } from "./discover-hosts";
 
-interface HostRowProps extends Host {
-  focused?: boolean;
-  id: string;
-}
-
-function HostRow(props: HostRowProps) {
-  return (
-    <box
-      id={props.id}
-      height={2}
-      flexDirection="column"
-      paddingLeft={1}
-      paddingRight={1}
-      backgroundColor={props.focused ? colors.selected : undefined}
-    >
-      <box height={1} flexDirection="row" justifyContent="space-between">
-        <text fg={props.kind === "local" ? colors.green : colors.foreground}>
-          {props.focused ? "›" : props.kind === "local" ? "●" : "○"}{" "}
-          <strong>{props.name}</strong>
-        </text>
-        <text fg={colors.muted}>{props.count}</text>
-      </box>
-      <text fg={colors.dim}> {props.detail}</text>
-    </box>
-  );
+interface HostListItem extends Host {
+  connected: boolean;
 }
 
 interface HostsPanelProps {
   active: boolean;
+  onFocusSessions: () => void;
+}
+
+function withDemoConnectionState(hosts: Host[]): HostListItem[] {
+  let remoteIndex = 0;
+
+  return hosts.map((host) => ({
+    ...host,
+    connected: host.kind === "local" || remoteIndex++ % 2 === 1,
+  }));
 }
 
 export function HostsPanel(props: HostsPanelProps) {
+  const dialog = useDialog();
   const [wrapper, setWrapper] = createSignal<BoxRenderable>();
   const [scrollbox, setScrollbox] = createSignal<ScrollBoxRenderable>();
-  const [hosts, setHosts] = createSignal<Host[]>([
+  const [hosts, setHosts] = createSignal<HostListItem[]>([
     {
       kind: "local",
       name: "local",
       detail: "local · this machine",
       count: "—",
+      connected: true,
     },
   ]);
   const [selectedIndex, setSelectedIndex] = createSignal(0);
 
   onMount(() => {
     void discoverHosts().then((discoveredHosts) => {
-      setHosts(discoveredHosts);
+      setHosts(withDemoConnectionState(discoveredHosts));
       setSelectedIndex((index) =>
         Math.min(index, Math.max(discoveredHosts.length - 1, 0)),
       );
@@ -67,17 +62,54 @@ export function HostsPanel(props: HostsPanelProps) {
     );
   };
 
+  const activateSelectedHost = async () => {
+    const index = selectedIndex();
+    const host = hosts()[index];
+    if (!host) return;
+
+    if (host.connected) {
+      props.onFocusSessions();
+      return;
+    }
+
+    const connection = await dialog.prompt<ConnectHostResult>({
+      size: "small",
+      style: {
+        backgroundColor: "#16161e",
+        border: true,
+        borderColor: colors.blue,
+        borderStyle: "rounded",
+      },
+      content: (ctx) => () => <ConnectHostDialog ctx={ctx} host={host} />,
+    });
+    if (!connection) return;
+
+    setHosts((currentHosts) =>
+      currentHosts.map((currentHost, currentIndex) =>
+        currentIndex === index
+          ? { ...currentHost, connected: true }
+          : currentHost,
+      ),
+    );
+
+    // The dialog restores its saved focus on a timer after closing. Move to
+    // sessions after that restoration so it cannot steal focus back.
+    setTimeout(() => props.onFocusSessions(), 5);
+  };
+
   useBindings(() => ({
     target: wrapper,
     commands: [
       { name: "hosts.previous", run: () => moveSelection(-1) },
       { name: "hosts.next", run: () => moveSelection(1) },
+      { name: "hosts.activate", run: activateSelectedHost },
     ],
     bindings: [
       { key: "k", cmd: "hosts.previous" },
       { key: "up", cmd: "hosts.previous" },
       { key: "j", cmd: "hosts.next" },
       { key: "down", cmd: "hosts.next" },
+      { key: "return", cmd: "hosts.activate" },
     ],
   }));
 
@@ -100,7 +132,7 @@ export function HostsPanel(props: HostsPanelProps) {
       focusedBorderColor={colors.blue}
       title="[0] Hosts"
       titleAlignment="left"
-      bottomTitle={`${hosts().length} available`}
+      bottomTitle={`${hosts().filter((host) => host.connected).length}/${hosts().length} connected`}
       bottomTitleAlignment="right"
     >
       <scrollbox
@@ -112,7 +144,8 @@ export function HostsPanel(props: HostsPanelProps) {
       >
         {hosts().map((host, index) => (
           <HostRow
-            {...host}
+            host={host}
+            connected={host.connected}
             id={`host-row-${index}`}
             focused={props.active && selectedIndex() === index}
           />

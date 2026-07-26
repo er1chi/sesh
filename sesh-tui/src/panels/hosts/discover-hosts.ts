@@ -106,13 +106,15 @@ export function parseSshHosts(config: string): Host[] {
   }
 
   return parsedHosts.map((host) => {
-    const destination = `${host.user ? `${host.user}@` : ""}${host.hostname ?? host.alias}${host.port && host.port !== "22" ? `:${host.port}` : ""}`;
+    const address = host.hostname ?? host.alias;
+    const destination = `${host.user ? `${host.user}@` : ""}${address}${host.port && host.port !== "22" ? `:${host.port}` : ""}`;
 
     return {
       kind: "ssh",
       name: host.alias,
       detail: `ssh · ${destination}`,
       count: "—",
+      address,
     };
   });
 }

@@ -5,11 +5,9 @@ import { HostsPanel } from "@/panels/hosts/hosts-panel";
 import { SessionsPanel } from "@/panels/sessions/sessions-panel";
 import { APP_NAME, colors, sessions, type Zone } from "@/types";
 import { moveInList } from "@/utils/navigation";
-import {
-  reactiveMatcherFromSignal,
-  useBindings,
-} from "@opentui/keymap/solid";
+import { reactiveMatcherFromSignal, useBindings } from "@opentui/keymap/solid";
 import { useRenderer } from "@opentui/solid";
+import { useDialogState } from "@tuiparts/dialog/solid";
 import { createEffect, createSignal, onMount } from "solid-js";
 
 const zones: Zone[] = ["search", "toolbar", "hosts", "sessions", "resume"];
@@ -17,16 +15,19 @@ type PanelZone = Extract<Zone, "hosts" | "sessions">;
 
 export function App() {
   const renderer = useRenderer();
+  const dialogOpen = useDialogState((state) => state.isOpen);
   const [zone, setZone] = createSignal<Zone>("sessions");
   const [lastFocusedPanel, setLastFocusedPanel] =
     createSignal<PanelZone>("sessions");
+  const appBindingsEnabled = reactiveMatcherFromSignal(
+    dialogOpen,
+    (isOpen) => !isOpen,
+  );
   const navigationEnabled = reactiveMatcherFromSignal(
-    zone,
-    (current) => current !== "search",
+    () => !dialogOpen() && zone() !== "search",
   );
   const primaryPanelsEnabled = reactiveMatcherFromSignal(
-    zone,
-    (current) => current === "hosts" || current === "sessions",
+    () => !dialogOpen() && (zone() === "hosts" || zone() === "sessions"),
   );
 
   const moveZone = (offset: number) => {
@@ -43,6 +44,7 @@ export function App() {
   onMount(() => renderer.setTerminalTitle(APP_NAME));
 
   useBindings(() => ({
+    enabled: appBindingsEnabled,
     commands: [
       { name: "app.focus-search", run: () => setZone("search") },
       { name: "app.focus-next-zone", run: () => moveZone(1) },
@@ -114,7 +116,10 @@ export function App() {
       <Toolbar active={zone() === "toolbar"} />
 
       <box height={18} marginTop={1} flexDirection="row" gap={1}>
-        <HostsPanel active={zone() === "hosts"} />
+        <HostsPanel
+          active={zone() === "hosts"}
+          onFocusSessions={() => setZone("sessions")}
+        />
         <SessionsPanel
           sessions={sessions}
           active={

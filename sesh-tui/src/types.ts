@@ -20,6 +20,7 @@ export interface Host {
   name: string;
   detail: string;
   count: string;
+  address?: string;
 }
 
 export interface Session {
