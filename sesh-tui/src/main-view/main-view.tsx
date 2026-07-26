@@ -1,5 +1,10 @@
+import { useActiveFocus } from "@/hooks/use-active-focus";
 import { Button } from "@/shared/ui/button";
 import { colors, type Session } from "@/types";
+import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
+import type { BoxRenderable } from "@opentui/core";
+import { useBindings } from "@opentui/keymap/solid";
+import { createSignal } from "solid-js";
 
 interface SessionRowProps extends Session {
   focused?: boolean;
@@ -36,30 +41,78 @@ function SessionRow(props: SessionRowProps) {
   );
 }
 
+type MainViewZone = "sessions" | "resume" | null;
+
 interface MainViewProps {
   sessions: Session[];
-  selectedIndex: number;
-  sessionsFocused: boolean;
-  resumeFocused: boolean;
-  resumeIndex: number;
+  active: MainViewZone;
 }
 
 export function MainView(props: MainViewProps) {
-  const currentSession = () => props.sessions[props.selectedIndex];
+  const [sessionsPanel, setSessionsPanel] = createSignal<BoxRenderable>();
+  const [resumeControls, setResumeControls] = createSignal<BoxRenderable>();
+  const [selectedIndex, setSelectedIndex] = createSignal(0);
+  const [resumeIndex, setResumeIndex] = createSignal(0);
+
+  const moveSession = (direction: NavigationDirection) => {
+    if (props.sessions.length === 0) return;
+    setSelectedIndex((index) =>
+      wrapIndex(index + direction, props.sessions.length),
+    );
+  };
+
+  const moveResumeControl = (direction: NavigationDirection) => {
+    setResumeIndex((index) => wrapIndex(index + direction, 2));
+  };
+
+  useBindings(() => ({
+    target: sessionsPanel,
+    targetMode: "focus",
+    commands: [
+      { name: "sessions.previous", run: () => moveSession(-1) },
+      { name: "sessions.next", run: () => moveSession(1) },
+    ],
+    bindings: [
+      { key: "k", cmd: "sessions.previous" },
+      { key: "up", cmd: "sessions.previous" },
+      { key: "j", cmd: "sessions.next" },
+      { key: "down", cmd: "sessions.next" },
+    ],
+  }));
+
+  useBindings(() => ({
+    target: resumeControls,
+    targetMode: "focus",
+    commands: [
+      { name: "resume.previous", run: () => moveResumeControl(-1) },
+      { name: "resume.next", run: () => moveResumeControl(1) },
+    ],
+    bindings: [
+      { key: "h", cmd: "resume.previous" },
+      { key: "left", cmd: "resume.previous" },
+      { key: "l", cmd: "resume.next" },
+      { key: "right", cmd: "resume.next" },
+    ],
+  }));
+
+  useActiveFocus(() => props.active === "sessions", sessionsPanel);
+  useActiveFocus(() => props.active === "resume", resumeControls);
+
+  const currentSession = () => props.sessions[selectedIndex()];
 
   return (
     <box
+      ref={(renderable) => setSessionsPanel(renderable)}
+      id="sessions-panel"
       flexGrow={1}
       flexDirection="column"
+      focusable
       border
-      borderColor={
-        props.sessionsFocused || props.resumeFocused
-          ? colors.blue
-          : colors.border
-      }
+      borderColor={colors.border}
+      focusedBorderColor={colors.blue}
       title="[1] Sessions"
       titleAlignment="left"
-      bottomTitle="247 total"
+      bottomTitle={`${props.sessions.length} total`}
       bottomTitleAlignment="right"
     >
       <box
@@ -85,7 +138,7 @@ export function MainView(props: MainViewProps) {
       {props.sessions.map((session, index) => (
         <SessionRow
           {...session}
-          focused={props.sessionsFocused && props.selectedIndex === index}
+          focused={props.active === "sessions" && selectedIndex() === index}
         />
       ))}
 
@@ -115,15 +168,21 @@ export function MainView(props: MainViewProps) {
         <text fg={colors.muted}>
           Started in {currentSession()?.agent ?? "—"} on {currentSession()?.source ?? "—"}
         </text>
-        <box flexDirection="row" gap={1}>
+        <box
+          ref={(renderable) => setResumeControls(renderable)}
+          id="resume-controls"
+          flexDirection="row"
+          gap={1}
+          focusable
+        >
           <text fg={colors.dim}>resume with</text>
           <Button
-            focused={props.resumeFocused && props.resumeIndex === 0}
+            focused={props.active === "resume" && resumeIndex() === 0}
             label="pi  ▾"
             color={colors.blue}
           />
           <Button
-            focused={props.resumeFocused && props.resumeIndex === 1}
+            focused={props.active === "resume" && resumeIndex() === 1}
             label="Resume ↗"
             color={colors.green}
           />

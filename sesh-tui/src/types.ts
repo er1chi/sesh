@@ -1,7 +1,7 @@
 export const APP_NAME = "sesh";
 export const APP_HEIGHT = 25;
 
-export type Zone = "search" | "toolbar" | "sources" | "sessions" | "resume";
+export type Zone = "search" | "toolbar" | "hosts" | "sessions" | "resume";
 
 export const colors = {
   blue: "#7aa2f7",
@@ -15,8 +15,8 @@ export const colors = {
   selected: "#24283b",
 } as const;
 
-export interface SessionSource {
-  status: "online" | "offline";
+export interface Host {
+  kind: "local" | "ssh";
   name: string;
   detail: string;
   count: string;
@@ -31,33 +31,6 @@ export interface Session {
   turns: string;
   path: string;
 }
-
-export const sources: SessionSource[] = [
-  {
-    status: "online",
-    name: "This Mac",
-    detail: "local · ~/Library/…",
-    count: "128",
-  },
-  {
-    status: "online",
-    name: "work-mac",
-    detail: "ssh · work-mac",
-    count: "84",
-  },
-  {
-    status: "online",
-    name: "gpu-box",
-    detail: "ssh · dev@gpu-01",
-    count: "35",
-  },
-  {
-    status: "offline",
-    name: "home-server",
-    detail: "ssh · home",
-    count: "—",
-  },
-];
 
 export const sessions: Session[] = [
   {

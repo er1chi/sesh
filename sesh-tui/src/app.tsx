@@ -1,142 +1,84 @@
+import { HostsPanel } from "@/hosts-panel/hosts-panel";
 import { MainView } from "@/main-view/main-view";
-import { SideBar } from "@/side-bar/side-bar";
-import { Button } from "@/shared/ui/button";
+import { SearchBar } from "@/search-bar/search-bar";
 import { StatusBar } from "@/status-bar/status-bar";
+import { Toolbar } from "@/toolbar/toolbar";
+import { APP_NAME, colors, sessions, type Zone } from "@/types";
+import { moveInList } from "@/utils/navigation";
 import {
-  APP_NAME,
-  colors,
-  sessions,
-  sources,
-  type Zone,
-} from "@/types";
-import type { InputRenderable } from "@opentui/core";
-import { useBindings } from "@opentui/keymap/solid";
-import { useKeyboard, useRenderer } from "@opentui/solid";
+  reactiveMatcherFromSignal,
+  useBindings,
+} from "@opentui/keymap/solid";
+import { useRenderer } from "@opentui/solid";
 import { createSignal, onMount } from "solid-js";
 
-const zones: Zone[] = ["search", "toolbar", "sources", "sessions", "resume"];
+const zones: Zone[] = ["search", "toolbar", "hosts", "sessions", "resume"];
 
 export function App() {
   const renderer = useRenderer();
   const [zone, setZone] = createSignal<Zone>("sessions");
-  const [toolbarIndex, setToolbarIndex] = createSignal(0);
-  const [sourceIndex, setSourceIndex] = createSignal(0);
-  const [sessionIndex, setSessionIndex] = createSignal(0);
-  const [resumeIndex, setResumeIndex] = createSignal(0);
-  let searchInput: InputRenderable | undefined;
+  const navigationEnabled = reactiveMatcherFromSignal(
+    zone,
+    (current) => current !== "search",
+  );
+  const primaryPanelsEnabled = reactiveMatcherFromSignal(
+    zone,
+    (current) => current === "hosts" || current === "sessions",
+  );
 
-  const wrap = (value: number, length: number) =>
-    (value + length) % length;
-
-  const moveZone = (amount: number) => {
-    setZone(
-      (current) =>
-        zones[wrap(zones.indexOf(current) + amount, zones.length)] ??
-        "sessions",
-    );
+  const moveZone = (offset: number) => {
+    setZone((current) => moveInList(zones, current, offset));
   };
 
   onMount(() => renderer.setTerminalTitle(APP_NAME));
 
   useBindings(() => ({
     commands: [
+      { name: "app.focus-search", run: () => setZone("search") },
+      { name: "app.focus-next-zone", run: () => moveZone(1) },
+      { name: "app.focus-previous-zone", run: () => moveZone(-1) },
       {
-        name: "focus-session-search",
+        name: "app.escape",
         run() {
-          setZone("search");
-          searchInput?.focus();
+          if (zone() === "search") {
+            setZone("sessions");
+          } else {
+            renderer.destroy();
+          }
         },
       },
     ],
-    bindings: [{ key: "/", cmd: "focus-session-search" }],
+    bindings: [
+      { key: "/", cmd: "app.focus-search" },
+      { key: "tab", cmd: "app.focus-next-zone" },
+      { key: "shift+tab", cmd: "app.focus-previous-zone" },
+      { key: "escape", cmd: "app.escape" },
+    ],
   }));
 
-  useKeyboard((key) => {
-    if (key.name === "escape") {
-      if (zone() === "search") {
-        searchInput?.blur();
-        setZone("sessions");
-        return;
-      }
+  useBindings(() => ({
+    enabled: navigationEnabled,
+    commands: [
+      { name: "app.focus-hosts", run: () => setZone("hosts") },
+      { name: "app.focus-sessions", run: () => setZone("sessions") },
+    ],
+    bindings: [
+      { key: "0", cmd: "app.focus-hosts" },
+      { key: "1", cmd: "app.focus-sessions" },
+    ],
+  }));
 
-      renderer.destroy();
-      return;
-    }
-
-    if (key.name === "tab") {
-      key.preventDefault();
-      searchInput?.blur();
-      moveZone(key.shift ? -1 : 1);
-      return;
-    }
-
-    if (zone() === "search") return;
-
-    if (key.name === "0") {
-      key.preventDefault();
-      setZone("sources");
-      return;
-    }
-
-    if (key.name === "1") {
-      key.preventDefault();
-      setZone("sessions");
-      return;
-    }
-
-    if (key.name === "h" && (zone() === "sources" || zone() === "sessions")) {
-      key.preventDefault();
-      setZone("sources");
-      return;
-    }
-
-    if (key.name === "l" && (zone() === "sources" || zone() === "sessions")) {
-      key.preventDefault();
-      setZone("sessions");
-      return;
-    }
-
-    const verticalDirection =
-      key.name === "up" || key.name === "k"
-        ? -1
-        : key.name === "down" || key.name === "j"
-          ? 1
-          : 0;
-    const horizontalDirection =
-      key.name === "left" || key.name === "h"
-        ? -1
-        : key.name === "right" || key.name === "l"
-          ? 1
-          : 0;
-
-    if (zone() === "sources" && verticalDirection) {
-      key.preventDefault();
-      setSourceIndex((index) =>
-        wrap(index + verticalDirection, sources.length),
-      );
-    }
-
-    if (zone() === "sessions" && verticalDirection) {
-      key.preventDefault();
-      setSessionIndex((index) =>
-        wrap(index + verticalDirection, sessions.length),
-      );
-    }
-
-    if (zone() === "toolbar" && horizontalDirection) {
-      key.preventDefault();
-      setToolbarIndex((index) => wrap(index + horizontalDirection, 4));
-    }
-
-    if (zone() === "resume" && horizontalDirection) {
-      key.preventDefault();
-      setResumeIndex((index) => wrap(index + horizontalDirection, 2));
-    }
-  });
-
-  const connectedCount = sources.filter(
-    (source) => source.status === "online",
-  ).length;
+  useBindings(() => ({
+    enabled: primaryPanelsEnabled,
+    commands: [
+      { name: "app.focus-left-panel", run: () => setZone("hosts") },
+      { name: "app.focus-right-panel", run: () => setZone("sessions") },
+    ],
+    bindings: [
+      { key: "h", cmd: "app.focus-left-panel" },
+      { key: "l", cmd: "app.focus-right-panel" },
+    ],
+  }));
 
   return (
     <box
@@ -151,75 +93,24 @@ export function App() {
           <text fg={colors.blue}>
             <strong>{APP_NAME}</strong>
           </text>
-          <text fg={colors.muted}>sessions across every machine</text>
+          <text fg={colors.muted}>agent session manager</text>
         </box>
-        <text fg={colors.green}>● {connectedCount} sources connected</text>
       </box>
 
-      <box
-        height={3}
-        marginTop={1}
-        flexDirection="row"
-        alignItems="center"
-        border
-        borderColor={zone() === "search" ? colors.blue : colors.border}
-        paddingLeft={1}
-        paddingRight={1}
-      >
-        <text fg={zone() === "search" ? colors.blue : colors.dim}>/ </text>
-        <input
-          ref={(input) => (searchInput = input)}
-          flexGrow={1}
-          placeholder="search for sessions by content..."
-          textColor={colors.foreground}
-          cursorColor={colors.blue}
-        />
-      </box>
-
-      <box
-        height={1}
-        marginTop={1}
-        flexDirection="row"
-        justifyContent="space-between"
-      >
-        <box flexDirection="row" gap={1}>
-          <Button
-            focused={zone() === "toolbar" && toolbarIndex() === 0}
-            label="＋ host"
-            color={colors.blue}
-          />
-          <Button
-            focused={zone() === "toolbar" && toolbarIndex() === 1}
-            label="↓ download all .jsonl"
-          />
-          <Button
-            focused={zone() === "toolbar" && toolbarIndex() === 2}
-            label="↑ upload"
-            color={colors.purple}
-          />
-        </box>
-        <box flexDirection="row" gap={1}>
-          <text fg={colors.dim}>destination</text>
-          <Button
-            focused={zone() === "toolbar" && toolbarIndex() === 3}
-            label="Hugging Face  ▾"
-            color={colors.yellow}
-          />
-        </box>
-      </box>
+      <SearchBar active={zone() === "search"} />
+      <Toolbar active={zone() === "toolbar"} />
 
       <box height={13} marginTop={1} flexDirection="row" gap={1}>
-        <SideBar
-          sources={sources}
-          focused={zone() === "sources"}
-          selectedIndex={sourceIndex()}
-        />
+        <HostsPanel active={zone() === "hosts"} />
         <MainView
           sessions={sessions}
-          selectedIndex={sessionIndex()}
-          sessionsFocused={zone() === "sessions"}
-          resumeFocused={zone() === "resume"}
-          resumeIndex={resumeIndex()}
+          active={
+            zone() === "sessions"
+              ? "sessions"
+              : zone() === "resume"
+                ? "resume"
+                : null
+          }
         />
       </box>
 
