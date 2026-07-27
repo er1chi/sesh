@@ -1,10 +1,13 @@
 import { useActiveFocus } from "@/hooks/use-active-focus";
+import { useSessions } from "./context/sessions";
 import { Button } from "@/components/button";
 import { colors, type Session } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
-import { createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
+
+const VISIBLE_SESSION_ROWS = 9;
 
 interface SessionRowProps extends Session {
   focused?: boolean;
@@ -44,20 +47,21 @@ function SessionRow(props: SessionRowProps) {
 type SessionsPanelZone = "sessions" | "resume" | null;
 
 interface SessionsPanelProps {
-  sessions: Session[];
   active: SessionsPanelZone;
 }
 
 export function SessionsPanel(props: SessionsPanelProps) {
+  const sessionStore = useSessions();
+  const sessions = sessionStore.sessions;
   const [sessionsPanel, setSessionsPanel] = createSignal<BoxRenderable>();
   const [resumeControls, setResumeControls] = createSignal<BoxRenderable>();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
   const [resumeIndex, setResumeIndex] = createSignal(0);
 
   const moveSession = (direction: NavigationDirection) => {
-    if (props.sessions.length === 0) return;
+    if (sessions().length === 0) return;
     setSelectedIndex((index) =>
-      wrapIndex(index + direction, props.sessions.length),
+      wrapIndex(index + direction, sessions().length),
     );
   };
 
@@ -98,7 +102,26 @@ export function SessionsPanel(props: SessionsPanelProps) {
   useActiveFocus(() => props.active === "sessions", sessionsPanel);
   useActiveFocus(() => props.active === "resume", resumeControls);
 
-  const currentSession = () => props.sessions[selectedIndex()];
+  createEffect(() => {
+    setSelectedIndex((index) =>
+      Math.min(index, Math.max(sessions().length - 1, 0)),
+    );
+  });
+
+  const currentSession = () => sessions()[selectedIndex()];
+  const visibleSessions = createMemo(() => {
+    const maximumStart = Math.max(
+      sessions().length - VISIBLE_SESSION_ROWS,
+      0,
+    );
+    const start = Math.min(
+      Math.max(selectedIndex() - VISIBLE_SESSION_ROWS + 1, 0),
+      maximumStart,
+    );
+    return sessions()
+      .slice(start, start + VISIBLE_SESSION_ROWS)
+      .map((session, offset) => ({ session, index: start + offset }));
+  });
 
   return (
     <box
@@ -112,7 +135,11 @@ export function SessionsPanel(props: SessionsPanelProps) {
       focusedBorderColor={colors.blue}
       title="[1] Sessions"
       titleAlignment="left"
-      bottomTitle={`${props.sessions.length} total`}
+      bottomTitle={
+        sessionStore.error()
+          ? "search unavailable"
+          : `${sessionStore.isLoading() ? "loading · " : ""}${sessions().length} sessions`
+      }
       bottomTitleAlignment="right"
     >
       <box
@@ -135,7 +162,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
         </text>
       </box>
 
-      {props.sessions.map((session, index) => (
+      {visibleSessions().map(({ session, index }) => (
         <SessionRow
           {...session}
           focused={props.active === "sessions" && selectedIndex() === index}

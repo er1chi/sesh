@@ -4,6 +4,7 @@ import { render } from "@opentui/solid";
 import { DialogProvider } from "@tuiparts/dialog/solid";
 import { App } from "@/app";
 import { HostsProvider } from "@/panels/hosts/context/hosts";
+import { SessionsProvider } from "@/panels/sessions/context/sessions";
 import { AppConfigProvider } from "@/shared/context/app-state";
 import { TraceSyncProvider } from "@/shared/context/trace-sync";
 import { createAppKeymap } from "@/shared/keymap";
@@ -26,9 +27,11 @@ await render(
       <AppConfigProvider>
         <HostsProvider>
           <TraceSyncProvider>
-            <DialogProvider>
-              <App />
-            </DialogProvider>
+            <SessionsProvider>
+              <DialogProvider>
+                <App />
+              </DialogProvider>
+            </SessionsProvider>
           </TraceSyncProvider>
         </HostsProvider>
       </AppConfigProvider>

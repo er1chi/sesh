@@ -13,6 +13,7 @@ import {
 
 interface TraceSyncStore {
   isSyncing: Accessor<boolean>;
+  revision: Accessor<number>;
   errors: Accessor<Record<string, string>>;
   syncHost: (host: Host) => Promise<TraceSyncResult>;
   syncConnectedHosts: () => Promise<void>;
@@ -26,6 +27,7 @@ export function TraceSyncProvider(props: ParentProps) {
   const inFlight = new Map<string, Promise<TraceSyncResult>>();
   const [syncingHostKeys, setSyncingHostKeys] = createSignal<string[]>([]);
   const [errors, setErrors] = createSignal<Record<string, string>>({});
+  const [revision, setRevision] = createSignal(0);
   let localSyncStarted = false;
 
   const syncHost = (host: Host): Promise<TraceSyncResult> => {
@@ -42,6 +44,10 @@ export function TraceSyncProvider(props: ParentProps) {
 
     const sync = traces
       .syncHost(host, hosts.connectionFor(host))
+      .then((result) => {
+        setRevision((value) => value + 1);
+        return result;
+      })
       .catch((error: unknown) => {
         setErrors((currentErrors) => ({
           ...currentErrors,
@@ -59,6 +65,7 @@ export function TraceSyncProvider(props: ParentProps) {
 
   const store: TraceSyncStore = {
     isSyncing: () => syncingHostKeys().length > 0,
+    revision,
     errors,
     syncHost,
     async syncConnectedHosts() {

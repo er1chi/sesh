@@ -35,52 +35,6 @@ export interface Session {
   age: string;
   turns: string;
   path: string;
+  relativePath: string;
+  updatedAt: number;
 }
-
-export const sessions: Session[] = [
-  {
-    agent: "pi",
-    color: colors.blue,
-    title: "Refactor auth middleware",
-    source: "This Mac",
-    age: "2m",
-    turns: "42",
-    path: "~/Developer/acme",
-  },
-  {
-    agent: "codex",
-    color: colors.green,
-    title: "Investigate flaky CI",
-    source: "work-mac",
-    age: "18m",
-    turns: "27",
-    path: "~/work/platform",
-  },
-  {
-    agent: "claude",
-    color: colors.purple,
-    title: "Design event pipeline",
-    source: "gpu-box",
-    age: "1h",
-    turns: "61",
-    path: "~/src/events",
-  },
-  {
-    agent: "pi",
-    color: colors.blue,
-    title: "Ship v2 migration",
-    source: "This Mac",
-    age: "3h",
-    turns: "18",
-    path: "~/Developer/sdk",
-  },
-  {
-    agent: "codex",
-    color: colors.green,
-    title: "Review billing changes",
-    source: "work-mac",
-    age: "1d",
-    turns: "33",
-    path: "~/work/billing",
-  },
-];

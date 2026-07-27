@@ -3,7 +3,7 @@ import { StatusBar } from "@/components/status-bar";
 import { Toolbar } from "@/components/toolbar";
 import { HostsPanel } from "@/panels/hosts/hosts-panel";
 import { SessionsPanel } from "@/panels/sessions/sessions-panel";
-import { APP_NAME, colors, sessions, type Zone } from "@/types";
+import { APP_NAME, colors, type Zone } from "@/types";
 import { moveInList } from "@/utils/navigation";
 import { reactiveMatcherFromSignal, useBindings } from "@opentui/keymap/solid";
 import { useRenderer } from "@opentui/solid";
@@ -121,7 +121,6 @@ export function App() {
           onFocusSessions={() => setZone("sessions")}
         />
         <SessionsPanel
-          sessions={sessions}
           active={
             zone() === "sessions"
               ? "sessions"

@@ -1,8 +1,9 @@
 import { useActiveFocus } from "@/hooks/use-active-focus";
+import { useSessions } from "@/panels/sessions/context/sessions";
 import { colors } from "@/types";
 import type { InputRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 
 interface SearchBarProps {
   active: boolean;
@@ -10,11 +11,30 @@ interface SearchBarProps {
 }
 
 export function SearchBar(props: SearchBarProps) {
+  const sessions = useSessions();
+  const [search, setSearch] = createSignal(sessions.query());
   const [input, setInput] = createSignal<InputRenderable>();
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const updateSearch = (value: string) => {
+    setSearch(value);
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => sessions.setQuery(value), 120);
+  };
+
+  const submitSearch = () => {
+    if (searchTimer) clearTimeout(searchTimer);
+    sessions.setQuery(search());
+    props.onSubmit();
+  };
+
+  onCleanup(() => {
+    if (searchTimer) clearTimeout(searchTimer);
+  });
 
   useBindings(() => ({
     target: input,
-    commands: [{ name: "search.submit", run: () => props.onSubmit() }],
+    commands: [{ name: "search.submit", run: submitSearch }],
     bindings: [{ key: "return", cmd: "search.submit" }],
   }));
 
@@ -39,6 +59,8 @@ export function SearchBar(props: SearchBarProps) {
         id="session-search"
         flexGrow={1}
         placeholder="search for sessions by content..."
+        value={search()}
+        onInput={updateSearch}
         textColor={colors.foreground}
         cursorColor={colors.blue}
       />
