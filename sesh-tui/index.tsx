@@ -3,7 +3,9 @@ import { KeymapProvider } from "@opentui/keymap/solid";
 import { render } from "@opentui/solid";
 import { DialogProvider } from "@tuiparts/dialog/solid";
 import { App } from "@/app";
+import { HostsProvider } from "@/panels/hosts/context/hosts";
 import { AppConfigProvider } from "@/shared/context/app-state";
+import { TraceSyncProvider } from "@/shared/context/trace-sync";
 import { createAppKeymap } from "@/shared/keymap";
 import { APP_HEIGHT } from "@/types";
 
@@ -22,9 +24,13 @@ await render(
   () => (
     <KeymapProvider keymap={keymap}>
       <AppConfigProvider>
-        <DialogProvider>
-          <App />
-        </DialogProvider>
+        <HostsProvider>
+          <TraceSyncProvider>
+            <DialogProvider>
+              <App />
+            </DialogProvider>
+          </TraceSyncProvider>
+        </HostsProvider>
       </AppConfigProvider>
     </KeymapProvider>
   ),

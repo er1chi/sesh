@@ -1,5 +1,6 @@
 import { useActiveFocus } from "@/hooks/use-active-focus";
 import { Button } from "@/components/button";
+import { useTraceSync } from "@/shared/context/trace-sync";
 import { colors } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable } from "@opentui/core";
@@ -13,6 +14,7 @@ interface ToolbarProps {
 }
 
 export function Toolbar(props: ToolbarProps) {
+  const traceSync = useTraceSync();
   const [wrapper, setWrapper] = createSignal<BoxRenderable>();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
 
@@ -25,12 +27,21 @@ export function Toolbar(props: ToolbarProps) {
     commands: [
       { name: "toolbar.previous", run: () => moveSelection(-1) },
       { name: "toolbar.next", run: () => moveSelection(1) },
+      {
+        name: "toolbar.activate",
+        run: () => {
+          if (selectedIndex() === 1 && !traceSync.isSyncing()) {
+            void traceSync.syncConnectedHosts();
+          }
+        },
+      },
     ],
     bindings: [
       { key: "h", cmd: "toolbar.previous" },
       { key: "left", cmd: "toolbar.previous" },
       { key: "l", cmd: "toolbar.next" },
       { key: "right", cmd: "toolbar.next" },
+      { key: "return", cmd: "toolbar.activate" },
     ],
   }));
 
@@ -54,7 +65,13 @@ export function Toolbar(props: ToolbarProps) {
         />
         <Button
           focused={props.active && selectedIndex() === 1}
-          label="↓ download all .jsonl"
+          label={
+            traceSync.isSyncing()
+              ? "… syncing traces"
+              : Object.keys(traceSync.errors()).length > 0
+                ? "⚠ retry trace sync"
+                : "↻ ingest all hosts"
+          }
         />
         <Button
           focused={props.active && selectedIndex() === 2}

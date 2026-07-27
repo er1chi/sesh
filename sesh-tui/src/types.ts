@@ -23,6 +23,10 @@ export interface Host {
   address?: string;
 }
 
+export function hostKey(host: Host): string {
+  return `${host.kind}:${host.name}`;
+}
+
 export interface Session {
   agent: string;
   color: string;
