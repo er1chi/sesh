@@ -9,25 +9,25 @@ interface ISettingsDialog {
   ctx: PromptContext<UserSettings & InteractiveDialogState>;
 }
 
-export function SettingsDialog({ ctx }: ISettingsDialog) {
+export function SettingsDialog(props: ISettingsDialog) {
   const [isDirty, setIsDirty] = createSignal(false);
   let inputRefs: Ref<InputRenderable | undefined>[] = [];
 
   useDialogKeyboard((key) => {
     if (key.ctrl) {
       if (key.name === "q") {
-        ctx.dismiss();
+        props.ctx.dismiss();
       }
 
       if (key.name === "return") {
-        ctx.resolve({
+        props.ctx.resolve({
           settings: false,
           theme: "theme",
           isDirty: isDirty(),
         });
       }
     }
-  }, ctx.dialogId);
+  }, props.ctx.dialogId);
 
   return (
     <box flexDirection="column">

@@ -4,7 +4,7 @@ import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
 import { useDialog } from "@tuiparts/dialog/solid";
-import { createEffect, createSignal } from "solid-js";
+import { For, createEffect, createSignal } from "solid-js";
 import {
   ConnectHostDialog,
   type ConnectHostResult,
@@ -117,14 +117,16 @@ export function HostsPanel(props: HostsPanelProps) {
         scrollY
         viewportCulling
       >
-        {hosts().map((host, index) => (
-          <HostRow
-            host={host}
-            connected={hostsStore.isConnected(host)}
-            id={`host-row-${index}`}
-            focused={props.active && selectedIndex() === index}
-          />
-        ))}
+        <For each={hosts()}>
+          {(host, index) => (
+            <HostRow
+              host={host}
+              connected={hostsStore.isConnected(host)}
+              id={`host-row-${index()}`}
+              focused={props.active && selectedIndex() === index()}
+            />
+          )}
+        </For>
       </scrollbox>
     </box>
   );
