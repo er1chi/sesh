@@ -122,6 +122,16 @@ export function SessionsPanel(props: SessionsPanelProps) {
       .slice(start, start + VISIBLE_SESSION_ROWS)
       .map((session, offset) => ({ session, index: start + offset }));
   });
+  const currentTitle = () => {
+    const session = currentSession();
+    return session ? sessionStore.titleFor(session) : "No sessions";
+  };
+
+  createEffect(() => {
+    sessionStore.loadTitles(
+      visibleSessions().map(({ session }) => session),
+    );
+  });
 
   return (
     <box
@@ -165,6 +175,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
       {visibleSessions().map(({ session, index }) => (
         <SessionRow
           {...session}
+          title={sessionStore.titleFor(session)}
           focused={props.active === "sessions" && selectedIndex() === index}
         />
       ))}
@@ -178,7 +189,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
         justifyContent="space-between"
       >
         <text fg={colors.foreground}>
-          <strong>{currentSession()?.title ?? "No sessions"}</strong>
+          <strong>{currentTitle()}</strong>
         </text>
         <text fg={colors.dim}>
           {currentSession()?.turns ?? "0"} turns · {currentSession()?.path ?? "—"}

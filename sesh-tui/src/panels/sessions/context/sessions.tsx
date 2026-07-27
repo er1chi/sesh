@@ -1,6 +1,7 @@
 import { useHosts } from "@/panels/hosts/context/hosts";
 import { useTraceSync } from "@/shared/context/trace-sync";
 import { colors, type Session } from "@/types";
+import { titleFromTracePrefix } from "../utils/session-title";
 import {
   FileFinder,
   type FileItem,
@@ -15,6 +16,7 @@ import {
   createSignal,
   onCleanup,
   onMount,
+  untrack,
   useContext,
   type Accessor,
   type ParentProps,
@@ -24,6 +26,7 @@ import {
 const FILE_PAGE_SIZE = 10_000;
 const SEARCH_PAGE_SIZE = 2_000;
 const MAX_TRACE_SIZE = 2 * 1024 * 1024 * 1024;
+const MAX_TITLE_PREFIX_SIZE = 512 * 1024;
 const supportedAgents = new Set(["pi", "claude", "codex", "cursor", "gemini"]);
 const agentColors: Record<string, string> = {
   pi: colors.blue,
@@ -39,6 +42,8 @@ interface SessionsStore {
   setQuery: Setter<string>;
   isLoading: Accessor<boolean>;
   error: Accessor<string | undefined>;
+  titleFor: (session: Session) => string;
+  loadTitles: (sessions: Session[]) => void;
 }
 
 const SessionsContext = createContext<SessionsStore>();
@@ -84,6 +89,10 @@ export function SessionsProvider(props: ParentProps) {
   const [query, setQuery] = createSignal("");
   const [isLoading, setIsLoading] = createSignal(true);
   const [error, setError] = createSignal<string>();
+  const [titles, setTitles] = createSignal<
+    Record<string, { updatedAt: number; title: string }>
+  >({});
+  const pendingTitles = new Set<string>();
   let finder: FileFinder | undefined;
   let stopWatching: (() => void) | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -95,6 +104,47 @@ export function SessionsProvider(props: ParentProps) {
     }
     const decoded = decodeURIComponent(hostDirectory);
     return hosts.hosts().find((host) => host.name === decoded)?.name ?? decoded;
+  };
+
+  const titleFor = (session: Session): string => {
+    const cached = titles()[session.relativePath];
+    return cached?.updatedAt === session.updatedAt
+      ? cached.title
+      : session.title;
+  };
+
+  const loadTitle = async (session: Session) => {
+    const pendingKey = `${session.relativePath}:${session.updatedAt}`;
+    const cached = untrack(titles)[session.relativePath];
+    if (cached?.updatedAt === session.updatedAt || pendingTitles.has(pendingKey)) {
+      return;
+    }
+
+    pendingTitles.add(pendingKey);
+    let title = session.title;
+    try {
+      const file = Bun.file(join(mirrorRoot, session.relativePath));
+      const size = Math.min(file.size, MAX_TITLE_PREFIX_SIZE);
+      const content = await file.slice(0, size).text();
+      title =
+        titleFromTracePrefix(
+          content,
+          session.relativePath.endsWith(".json") && file.size <= size,
+        ) ?? title;
+    } catch {
+      // The watcher can report a file immediately before rsync replaces it.
+    } finally {
+      pendingTitles.delete(pendingKey);
+    }
+
+    setTitles((current) => ({
+      ...current,
+      [session.relativePath]: { updatedAt: session.updatedAt, title },
+    }));
+  };
+
+  const loadTitles = (visibleSessions: Session[]) => {
+    for (const session of visibleSessions) void loadTitle(session);
   };
 
   const sessionFromFile = (item: FileItem | GrepMatch): Session | undefined => {
@@ -251,7 +301,15 @@ export function SessionsProvider(props: ParentProps) {
 
   return (
     <SessionsContext.Provider
-      value={{ sessions, query, setQuery, isLoading, error }}
+      value={{
+        sessions,
+        query,
+        setQuery,
+        isLoading,
+        error,
+        titleFor,
+        loadTitles,
+      }}
     >
       {props.children}
     </SessionsContext.Provider>
