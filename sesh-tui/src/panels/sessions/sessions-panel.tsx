@@ -7,6 +7,7 @@ import { useBindings } from "@opentui/keymap/solid";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { SessionRow } from "./components/session-row";
 import { useSessions } from "./context/sessions";
+import { moveSessionIndex } from "./utils/session-navigation";
 
 const VISIBLE_SESSION_ROWS = 9;
 
@@ -27,7 +28,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
   const moveSession = (direction: NavigationDirection) => {
     if (sessions().length === 0) return;
     setSelectedIndex((index) =>
-      wrapIndex(index + direction, sessions().length),
+      moveSessionIndex(index, direction, sessions().length),
     );
   };
 
