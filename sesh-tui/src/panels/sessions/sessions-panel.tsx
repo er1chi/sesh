@@ -1,48 +1,14 @@
-import { useActiveFocus } from "@/hooks/use-active-focus";
-import { useSessions } from "./context/sessions";
 import { Button } from "@/components/button";
-import { colors, type Session } from "@/types";
+import { useActiveFocus } from "@/hooks/use-active-focus";
+import { colors } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
 import { createEffect, createMemo, createSignal } from "solid-js";
+import { SessionRow } from "./components/session-row";
+import { useSessions } from "./context/sessions";
 
 const VISIBLE_SESSION_ROWS = 9;
-
-interface SessionRowProps extends Session {
-  focused?: boolean;
-}
-
-function SessionRow(props: SessionRowProps) {
-  return (
-    <box
-      height={1}
-      flexDirection="row"
-      backgroundColor={props.focused ? colors.selected : undefined}
-      paddingLeft={1}
-      paddingRight={1}
-    >
-      <text fg={props.focused ? colors.blue : colors.dim}>
-        {props.focused ? "›" : " "}{" "}
-      </text>
-      <text width={9} fg={props.color}>
-        {props.agent}
-      </text>
-      <text
-        flexGrow={1}
-        fg={props.focused ? colors.foreground : "#a9b1d6"}
-      >
-        {props.title}
-      </text>
-      <text width={14} fg={colors.muted}>
-        {props.source}
-      </text>
-      <text width={7} fg={colors.dim}>
-        {props.age}
-      </text>
-    </box>
-  );
-}
 
 type SessionsPanelZone = "sessions" | "resume" | null;
 

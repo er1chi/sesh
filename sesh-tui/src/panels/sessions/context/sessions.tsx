@@ -1,15 +1,8 @@
 import { useHosts } from "@/panels/hosts/context/hosts";
 import { useTraceSync } from "@/shared/context/trace-sync";
-import { colors, type Session } from "@/types";
-import { titleFromTracePrefix } from "../utils/session-title";
-import {
-  FileFinder,
-  type FileItem,
-  type GrepMatch,
-} from "@ff-labs/fff-bun";
-import { mkdir } from "node:fs/promises";
+import type { Session } from "@/types";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import {
   createContext,
   createEffect,
@@ -22,19 +15,10 @@ import {
   type ParentProps,
   type Setter,
 } from "solid-js";
+import { SessionIndex } from "../session-index";
+import { titleFromTracePrefix } from "../utils/session-title";
 
-const FILE_PAGE_SIZE = 10_000;
-const SEARCH_PAGE_SIZE = 2_000;
-const MAX_TRACE_SIZE = 2 * 1024 * 1024 * 1024;
 const MAX_TITLE_PREFIX_SIZE = 512 * 1024;
-const supportedAgents = new Set(["pi", "claude", "codex", "cursor", "gemini"]);
-const agentColors: Record<string, string> = {
-  pi: colors.blue,
-  claude: colors.purple,
-  codex: colors.green,
-  cursor: colors.blue,
-  gemini: colors.yellow,
-};
 
 interface SessionsStore {
   sessions: Accessor<Session[]>;
@@ -47,38 +31,6 @@ interface SessionsStore {
 }
 
 const SessionsContext = createContext<SessionsStore>();
-
-function ageFromTimestamp(timestampSeconds: number): string {
-  const minutes = Math.max(
-    0,
-    Math.floor((Date.now() - timestampSeconds * 1_000) / 60_000),
-  );
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.floor(hours / 24)}d`;
-}
-
-function titleFromPath(relativePath: string): string {
-  return basename(relativePath)
-    .replace(/\.jsonl(?:\..*)?$/, "")
-    .replace(/\.json$/, "");
-}
-
-function relativeParts(relativePath: string): string[] {
-  return relativePath.replaceAll("\\", "/").split("/").filter(Boolean);
-}
-
-function isTracePath(relativePath: string): boolean {
-  const parts = relativeParts(relativePath);
-  const agent = parts[1];
-  return (
-    !parts.includes(".rsync-partial") &&
-    agent !== undefined &&
-    supportedAgents.has(agent) &&
-    (/\.jsonl(?:\..*)?$/.test(relativePath) || relativePath.endsWith(".json"))
-  );
-}
 
 export function SessionsProvider(props: ParentProps) {
   const hosts = useHosts();
@@ -93,7 +45,7 @@ export function SessionsProvider(props: ParentProps) {
     Record<string, { updatedAt: number; title: string }>
   >({});
   const pendingTitles = new Set<string>();
-  let finder: FileFinder | undefined;
+  let index: SessionIndex | undefined;
   let stopWatching: (() => void) | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let requestGeneration = 0;
@@ -147,80 +99,8 @@ export function SessionsProvider(props: ParentProps) {
     for (const session of visibleSessions) void loadTitle(session);
   };
 
-  const sessionFromFile = (item: FileItem | GrepMatch): Session | undefined => {
-    if (!isTracePath(item.relativePath)) return undefined;
-    const parts = relativeParts(item.relativePath);
-    const hostDirectory = parts[0];
-    const agent = parts[1];
-    if (!hostDirectory || !agent) return undefined;
-
-    return {
-      agent,
-      color: agentColors[agent] ?? colors.foreground,
-      title: titleFromPath(item.relativePath),
-      source: sourceName(hostDirectory),
-      age: ageFromTimestamp(item.modified),
-      turns: "—",
-      path: `~/.sesh/traces/${item.relativePath}`,
-      relativePath: item.relativePath,
-      updatedAt: item.modified * 1_000,
-    };
-  };
-
-  const listAllSessions = async (): Promise<Session[]> => {
-    if (!finder) return [];
-    const files: FileItem[] = [];
-    let pageIndex = 0;
-    let total = Number.POSITIVE_INFINITY;
-
-    while (files.length < total) {
-      const result = finder.fileSearch("", {
-        pageIndex,
-        pageSize: FILE_PAGE_SIZE,
-      });
-      if (!result.ok) throw new Error(result.error);
-      files.push(...result.value.items);
-      total = result.value.totalMatched;
-      if (result.value.items.length === 0) break;
-      pageIndex += result.value.items.length;
-      await Promise.resolve();
-    }
-
-    return files
-      .map(sessionFromFile)
-      .filter((session): session is Session => Boolean(session))
-      .sort((left, right) => right.updatedAt - left.updatedAt);
-  };
-
-  const searchSessions = (search: string): Session[] => {
-    if (!finder) return [];
-    const options = {
-      maxFileSize: MAX_TRACE_SIZE,
-      maxMatchesPerFile: 1,
-      pageSize: SEARCH_PAGE_SIZE,
-      smartCase: true,
-      timeBudgetMs: 150,
-    } as const;
-    let result = finder.grep(search, { ...options, mode: "plain" });
-    if (result.ok && result.value.items.length === 0) {
-      result = finder.grep(search, { ...options, mode: "fuzzy" });
-    }
-    if (!result.ok) throw new Error(result.error);
-
-    const sessionsByPath = new Map(
-      allSessions().map((session) => [session.relativePath, session]),
-    );
-    const matches = new Map<string, Session>();
-    for (const item of result.value.items) {
-      const session =
-        sessionsByPath.get(item.relativePath) ?? sessionFromFile(item);
-      if (session) matches.set(session.relativePath, session);
-    }
-    return [...matches.values()];
-  };
-
   const runQuery = async () => {
-    if (!finder) return;
+    if (!index) return;
     const generation = ++requestGeneration;
     setIsLoading(true);
     setError(undefined);
@@ -228,12 +108,12 @@ export function SessionsProvider(props: ParentProps) {
     try {
       const search = query().trim();
       if (!search) {
-        const nextSessions = await listAllSessions();
+        const nextSessions = await index.list();
         if (generation !== requestGeneration) return;
         setAllSessions(nextSessions);
         setSessions(nextSessions);
       } else {
-        const nextSessions = searchSessions(search);
+        const nextSessions = index.search(search, allSessions());
         if (generation !== requestGeneration) return;
         setSessions(nextSessions);
       }
@@ -252,34 +132,25 @@ export function SessionsProvider(props: ParentProps) {
   };
 
   const rescan = async () => {
-    if (!finder) return;
-    const result = finder.scanFiles();
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    if (!index) return;
+    try {
+      await index.rescan();
+      scheduleQuery();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
     }
-    await finder.waitForScan(60_000);
-    scheduleQuery();
   };
 
   onMount(() => {
     void (async () => {
-      await mkdir(mirrorRoot, { recursive: true });
-      const created = FileFinder.create({
-        basePath: mirrorRoot,
-        aiMode: true,
-      });
-      if (!created.ok) {
-        setError(created.error);
+      try {
+        index = await SessionIndex.create({ root: mirrorRoot, sourceName });
+        stopWatching = index.watch(scheduleQuery);
+        await runQuery();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
         setIsLoading(false);
-        return;
       }
-
-      finder = created.value;
-      const watched = finder.watch(() => scheduleQuery());
-      if (watched.ok) stopWatching = watched.value;
-      await finder.waitForScan(60_000);
-      await runQuery();
     })();
   });
 
@@ -290,13 +161,13 @@ export function SessionsProvider(props: ParentProps) {
 
   createEffect(() => {
     query();
-    if (finder) scheduleQuery();
+    if (index) scheduleQuery();
   });
 
   onCleanup(() => {
     if (refreshTimer) clearTimeout(refreshTimer);
     stopWatching?.();
-    finder?.destroy();
+    index?.destroy();
   });
 
   return (
