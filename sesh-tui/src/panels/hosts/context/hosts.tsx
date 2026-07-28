@@ -1,4 +1,4 @@
-import { SshConfig } from "@/modules/ssh/ssh-config";
+import { SshConfig } from "@/modules/ssh/ssh-config/ssh-config";
 import { testSshConnection } from "@/modules/traces/traces";
 import { hostKey, type Host } from "@/types";
 import { toast } from "@tuiparts/toast/solid";
