@@ -34,48 +34,6 @@ interface SessionIndexOptions {
   sourceName: (hostDirectory: string) => string;
 }
 
-function ageFromTimestamp(timestampSeconds: number): string {
-  const minutes = Math.max(
-    0,
-    Math.floor((Date.now() - timestampSeconds * 1_000) / 60_000),
-  );
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.floor(hours / 24)}d`;
-}
-
-function titleFromPath(relativePath: string): string {
-  return basename(relativePath)
-    .replace(/\.jsonl(?:\..*)?$/, "")
-    .replace(/\.json$/, "");
-}
-
-function relativeParts(relativePath: string): string[] {
-  return relativePath.replaceAll("\\", "/").split("/").filter(Boolean);
-}
-
-function isCompleteJson(content: string): boolean {
-  try {
-    JSON.parse(content);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isTracePath(relativePath: string): boolean {
-  const parts = relativeParts(relativePath);
-  const agent = parts[1];
-  return (
-    !parts.includes(".rsync-partial") &&
-    !(agent === "opencode" && parts.at(-1) === "updatedat.json") &&
-    agent !== undefined &&
-    supportedAgents.has(agent) &&
-    (/\.jsonl(?:\..*)?$/.test(relativePath) || relativePath.endsWith(".json"))
-  );
-}
-
 export class SessionIndex {
   private constructor(
     private readonly finder: FileFinder,
@@ -150,7 +108,7 @@ export class SessionIndex {
           item.matchRanges,
           { query: search },
         );
-        if (!preview && !isCompleteJson(item.lineContent)) {
+        if (!preview && !this.isCompleteJson(item.lineContent)) {
           try {
             const path = join(this.options.root, item.relativePath);
             if (item.relativePath.endsWith(".json")) {
@@ -213,8 +171,8 @@ export class SessionIndex {
   }
 
   private sessionFromFile(item: FileItem | GrepMatch): Session | undefined {
-    if (!isTracePath(item.relativePath)) return undefined;
-    const parts = relativeParts(item.relativePath);
+    if (!this.isTracePath(item.relativePath)) return undefined;
+    const parts = this.relativeParts(item.relativePath);
     const hostDirectory = parts[0];
     const agent = parts[1];
     if (!hostDirectory || !agent) return undefined;
@@ -222,13 +180,56 @@ export class SessionIndex {
     return {
       agent,
       color: agentColors[agent] ?? colors.foreground,
-      title: titleFromPath(item.relativePath),
+      title: this.titleFromPath(item.relativePath),
       source: this.options.sourceName(hostDirectory),
-      age: ageFromTimestamp(item.modified),
+      age: this.ageFromTimestamp(item.modified),
       turns: "—",
       tracePath: `~/.sesh/${item.relativePath}`,
       relativePath: item.relativePath,
       updatedAt: item.modified * 1_000,
     };
+  }
+
+  private ageFromTimestamp(timestampSeconds: number): string {
+    const minutes = Math.max(
+      0,
+      Math.floor((Date.now() - timestampSeconds * 1_000) / 60_000),
+    );
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+    return `${Math.floor(hours / 24)}d`;
+  }
+
+  private titleFromPath(relativePath: string): string {
+    return basename(relativePath)
+      .replace(/\.jsonl(?:\..*)?$/, "")
+      .replace(/\.json$/, "");
+  }
+
+  private relativeParts(relativePath: string): string[] {
+    return relativePath.replaceAll("\\", "/").split("/").filter(Boolean);
+  }
+
+  private isCompleteJson(content: string): boolean {
+    try {
+      JSON.parse(content);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private isTracePath(relativePath: string): boolean {
+    const parts = this.relativeParts(relativePath);
+    const agent = parts[1];
+    return (
+      !parts.includes(".rsync-partial") &&
+      !(agent === "opencode" && parts.at(-1) === "updatedat.json") &&
+      agent !== undefined &&
+      supportedAgents.has(agent) &&
+      (/\.jsonl(?:\..*)?$/.test(relativePath) ||
+        relativePath.endsWith(".json"))
+    );
   }
 }

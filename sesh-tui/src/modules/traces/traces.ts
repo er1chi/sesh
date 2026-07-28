@@ -87,22 +87,6 @@ export const runCommand: CommandRunner = async (
   return { stdout: output, stderr: errorOutput, exitCode };
 };
 
-function hostDirectory(host: Host): string {
-  return host.kind === "local" ? "local" : encodeURIComponent(host.name);
-}
-
-function destinationFor(
-  mirrorRoot: string,
-  host: Host,
-  location: TraceLocation,
-): string {
-  return join(mirrorRoot, hostDirectory(host), location.agent, location.name);
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'"'"'`)}'`;
-}
-
 function sshOptions(hasPassphrase: boolean): string[] {
   return [
     "-o",
@@ -142,40 +126,6 @@ function commandError(command: string[], result: CommandResult): Error {
   );
 }
 
-async function availableLocalLocations(home: string): Promise<Set<string>> {
-  const available = await Promise.all(
-    traceLocations.map(async (location) => {
-      try {
-        return (await stat(join(home, location.source))).isDirectory()
-          ? location.source
-          : undefined;
-      } catch {
-        return undefined;
-      }
-    }),
-  );
-  return new Set(available.filter((path): path is string => Boolean(path)));
-}
-
-async function availableRemoteLocations(
-  host: Host,
-  runner: CommandRunner,
-  environment: Record<string, string>,
-  hasPassphrase: boolean,
-): Promise<Set<string>> {
-  const paths = traceLocations.map((location) => location.source);
-  const commandText = `for path in ${paths.map(shellQuote).join(" ")}; do if [ -d "$HOME/$path" ]; then printf '%s\\n' "$path"; fi; done`;
-  const command = [
-    "ssh",
-    ...sshOptions(hasPassphrase),
-    host.name,
-    commandText,
-  ];
-  const result = await runner(command, environment);
-  if (result.exitCode !== 0) throw commandError(command, result);
-  return new Set(result.stdout.split(/\r?\n/).filter(Boolean));
-}
-
 export type SshCommandClientFactory = (
   host: Host,
   passphrase?: string,
@@ -211,27 +161,22 @@ export class Traces implements ITraces {
     host: Host,
     options: TraceSyncOptions = {},
   ): Promise<TraceSyncResult> {
-    const destination = join(this.mirrorRoot, hostDirectory(host));
+    const destination = join(this.mirrorRoot, this.hostDirectory(host));
     await mkdir(destination, { recursive: true });
 
     return withAskpass(options.passphrase, async (environment) => {
       const available =
         host.kind === "local"
-          ? await availableLocalLocations(this.home)
-          : await availableRemoteLocations(
+          ? await this.availableLocalLocations()
+          : await this.availableRemoteLocations(
               host,
-              this.runner,
               environment,
               Boolean(options.passphrase),
             );
       const syncedLocations: TraceLocation[] = [];
 
       for (const location of traceLocations) {
-        const locationDestination = destinationFor(
-          this.mirrorRoot,
-          host,
-          location,
-        );
+        const locationDestination = this.destinationFor(host, location);
         if (!available.has(location.source)) {
           await rm(locationDestination, { recursive: true, force: true });
           continue;
@@ -291,6 +236,56 @@ export class Traces implements ITraces {
 
       return { host, destination, syncedLocations };
     });
+  }
+
+  private hostDirectory(host: Host): string {
+    return host.kind === "local" ? "local" : encodeURIComponent(host.name);
+  }
+
+  private destinationFor(host: Host, location: TraceLocation): string {
+    return join(
+      this.mirrorRoot,
+      this.hostDirectory(host),
+      location.agent,
+      location.name,
+    );
+  }
+
+  private async availableLocalLocations(): Promise<Set<string>> {
+    const available = await Promise.all(
+      traceLocations.map(async (location) => {
+        try {
+          return (await stat(join(this.home, location.source))).isDirectory()
+            ? location.source
+            : undefined;
+        } catch {
+          return undefined;
+        }
+      }),
+    );
+    return new Set(available.filter((path): path is string => Boolean(path)));
+  }
+
+  private async availableRemoteLocations(
+    host: Host,
+    environment: Record<string, string>,
+    hasPassphrase: boolean,
+  ): Promise<Set<string>> {
+    const paths = traceLocations.map((location) => location.source);
+    const commandText = `for path in ${paths.map((path) => this.shellQuote(path)).join(" ")}; do if [ -d "$HOME/$path" ]; then printf '%s\\n' "$path"; fi; done`;
+    const command = [
+      "ssh",
+      ...sshOptions(hasPassphrase),
+      host.name,
+      commandText,
+    ];
+    const result = await this.runner(command, environment);
+    if (result.exitCode !== 0) throw commandError(command, result);
+    return new Set(result.stdout.split(/\r?\n/).filter(Boolean));
+  }
+
+  private shellQuote(value: string): string {
+    return `'${value.replaceAll("'", `'"'"'`)}'`;
   }
 }
 
