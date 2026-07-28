@@ -16,7 +16,11 @@ import {
   type Setter,
 } from "solid-js";
 import { SessionIndex } from "../session-index";
-import { titleFromTracePrefix } from "../utils/session-title";
+import {
+  discoverAvailableAgents,
+  hostDirectoryFromRelativePath,
+} from "../utils/available-agents";
+import { metadataFromTracePrefix } from "../utils/session-title";
 
 const MAX_TITLE_PREFIX_SIZE = 512 * 1024;
 
@@ -27,7 +31,10 @@ interface SessionsStore {
   isLoading: Accessor<boolean>;
   error: Accessor<string | undefined>;
   titleFor: (session: Session) => string;
-  loadTitles: (sessions: Session[]) => void;
+  workingDirectoryFor: (session: Session) => string | undefined;
+  availableAgentsFor: (session: Session) => string[];
+  loadAvailableAgents: (session: Session) => void;
+  loadMetadata: (sessions: Session[]) => void;
 }
 
 const SessionsContext = createContext<SessionsStore>();
@@ -35,16 +42,23 @@ const SessionsContext = createContext<SessionsStore>();
 export function SessionsProvider(props: ParentProps) {
   const hosts = useHosts();
   const traceSync = useTraceSync();
-  const mirrorRoot = join(homedir(), ".sesh", "traces");
+  const mirrorRoot = join(homedir(), ".sesh");
   const [sessions, setSessions] = createSignal<Session[]>([]);
   const [allSessions, setAllSessions] = createSignal<Session[]>([]);
   const [query, setQuery] = createSignal("");
   const [isLoading, setIsLoading] = createSignal(true);
   const [error, setError] = createSignal<string>();
-  const [titles, setTitles] = createSignal<
-    Record<string, { updatedAt: number; title: string }>
+  const [availableAgentsByHost, setAvailableAgentsByHost] = createSignal<
+    Record<string, string[]>
   >({});
-  const pendingTitles = new Set<string>();
+  const [metadata, setMetadata] = createSignal<
+    Record<
+      string,
+      { updatedAt: number; title: string; workingDirectory?: string }
+    >
+  >({});
+  const pendingAgentHosts = new Set<string>();
+  const pendingMetadata = new Set<string>();
   let index: SessionIndex | undefined;
   let stopWatching: (() => void) | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -58,45 +72,82 @@ export function SessionsProvider(props: ParentProps) {
     return hosts.hosts().find((host) => host.name === decoded)?.name ?? decoded;
   };
 
-  const titleFor = (session: Session): string => {
-    const cached = titles()[session.relativePath];
-    return cached?.updatedAt === session.updatedAt
-      ? cached.title
-      : session.title;
+  const metadataFor = (session: Session) => {
+    const cached = metadata()[session.relativePath];
+    return cached?.updatedAt === session.updatedAt ? cached : undefined;
   };
 
-  const loadTitle = async (session: Session) => {
+  const titleFor = (session: Session): string =>
+    metadataFor(session)?.title ?? session.title;
+
+  const workingDirectoryFor = (session: Session): string | undefined =>
+    metadataFor(session)?.workingDirectory;
+
+  const availableAgentsFor = (session: Session): string[] => {
+    const hostDirectory = hostDirectoryFromRelativePath(session.relativePath);
+    if (!hostDirectory) return [session.agent];
+    return availableAgentsByHost()[hostDirectory] ?? [session.agent];
+  };
+
+  const loadAvailableAgents = (session: Session) => {
+    const hostDirectory = hostDirectoryFromRelativePath(session.relativePath);
+    if (!hostDirectory || pendingAgentHosts.has(hostDirectory)) return;
+
+    pendingAgentHosts.add(hostDirectory);
+    void discoverAvailableAgents(mirrorRoot, hostDirectory)
+      .then((agents) => {
+        setAvailableAgentsByHost((current) => ({
+          ...current,
+          [hostDirectory]: agents,
+        }));
+      })
+      .catch(() => {
+        // Keep the session's original agent as the fallback if discovery fails.
+      })
+      .finally(() => pendingAgentHosts.delete(hostDirectory));
+  };
+
+  const loadSessionMetadata = async (session: Session) => {
     const pendingKey = `${session.relativePath}:${session.updatedAt}`;
-    const cached = untrack(titles)[session.relativePath];
-    if (cached?.updatedAt === session.updatedAt || pendingTitles.has(pendingKey)) {
+    const cached = untrack(metadata)[session.relativePath];
+    if (
+      cached?.updatedAt === session.updatedAt ||
+      pendingMetadata.has(pendingKey)
+    ) {
       return;
     }
 
-    pendingTitles.add(pendingKey);
+    pendingMetadata.add(pendingKey);
     let title = session.title;
+    let workingDirectory: string | undefined;
     try {
       const file = Bun.file(join(mirrorRoot, session.relativePath));
       const size = Math.min(file.size, MAX_TITLE_PREFIX_SIZE);
       const content = await file.slice(0, size).text();
-      title =
-        titleFromTracePrefix(
-          content,
-          session.relativePath.endsWith(".json") && file.size <= size,
-        ) ?? title;
+      const extracted = metadataFromTracePrefix(
+        content,
+        session.relativePath.endsWith(".json") && file.size <= size,
+      );
+      title = extracted.title ?? title;
+      workingDirectory = extracted.workingDirectory;
     } catch {
       // The watcher can report a file immediately before rsync replaces it.
     } finally {
-      pendingTitles.delete(pendingKey);
+      pendingMetadata.delete(pendingKey);
     }
 
-    setTitles((current) => ({
+    setMetadata((current) => ({
       ...current,
-      [session.relativePath]: { updatedAt: session.updatedAt, title },
+      [session.relativePath]: {
+        updatedAt: session.updatedAt,
+        title,
+        workingDirectory,
+      },
     }));
   };
 
-  const loadTitles = (visibleSessions: Session[]) => {
-    for (const session of visibleSessions) void loadTitle(session);
+  const loadMetadata = (visibleSessions: Session[]) => {
+    for (const session of visibleSessions) void loadSessionMetadata(session);
   };
 
   const runQuery = async () => {
@@ -161,7 +212,7 @@ export function SessionsProvider(props: ParentProps) {
 
   createEffect(() => {
     query();
-    if (index) scheduleQuery();
+    if (index) void runQuery();
   });
 
   onCleanup(() => {
@@ -179,7 +230,10 @@ export function SessionsProvider(props: ParentProps) {
         isLoading,
         error,
         titleFor,
-        loadTitles,
+        workingDirectoryFor,
+        availableAgentsFor,
+        loadAvailableAgents,
+        loadMetadata,
       }}
     >
       {props.children}

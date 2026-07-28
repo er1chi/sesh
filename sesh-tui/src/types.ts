@@ -1,7 +1,13 @@
 export const APP_NAME = "sesh";
 export const APP_HEIGHT = 30;
 
-export type Zone = "search" | "toolbar" | "hosts" | "sessions" | "resume";
+export type Zone =
+  | "search"
+  | "toolbar"
+  | "hosts"
+  | "sessions"
+  | "agent-picker"
+  | "resume";
 
 export const colors = {
   blue: "#7aa2f7",
@@ -21,10 +27,19 @@ export interface Host {
   detail: string;
   count: string;
   address?: string;
+  username?: string;
+  port?: number;
+  identityFiles?: string[];
 }
 
 export function hostKey(host: Host): string {
   return `${host.kind}:${host.name}`;
+}
+
+export interface SessionSearchMatch {
+  lineNumber: number;
+  lineContent: string;
+  matchRanges: [number, number][];
 }
 
 export interface Session {
@@ -34,7 +49,8 @@ export interface Session {
   source: string;
   age: string;
   turns: string;
-  path: string;
+  tracePath: string;
   relativePath: string;
   updatedAt: number;
+  searchMatch?: SessionSearchMatch;
 }

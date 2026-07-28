@@ -31,11 +31,13 @@ function contentText(value: unknown): string {
 }
 
 function roleFor(record: JsonRecord): string | undefined {
+  const info = nestedRecord(record, "info");
   const message = nestedRecord(record, "message");
   const payload = nestedRecord(record, "payload");
   const payloadMessage = payload && nestedRecord(payload, "message");
   const role = firstString(
     record.role,
+    info?.role,
     message?.role,
     payload?.role,
     payloadMessage?.role,
@@ -54,6 +56,7 @@ function textFor(record: JsonRecord): string {
 
   return contentText(
     record.content ??
+      record.parts ??
       message?.content ??
       payload?.content ??
       payloadMessage?.content ??
@@ -94,10 +97,15 @@ function titleFromText(text: string): string | undefined {
   return title.length > 72 ? `${title.slice(0, 69)}…` : title;
 }
 
-export function titleFromTracePrefix(
+export interface SessionTraceMetadata {
+  title?: string;
+  workingDirectory?: string;
+}
+
+function recordsFromTracePrefix(
   content: string,
-  completeJsonDocument = false,
-): string | undefined {
+  completeJsonDocument: boolean,
+): JsonRecord[] {
   let records: JsonRecord[] = [];
   if (completeJsonDocument) {
     try {
@@ -106,7 +114,16 @@ export function titleFromTracePrefix(
       records = [];
     }
   }
-  if (records.length === 0) records = recordsFromJsonLines(content);
+  return records.length > 0 ? records : recordsFromJsonLines(content);
+}
+
+function titleFromRecords(records: JsonRecord[]): string | undefined {
+  for (const record of records) {
+    const payload = nestedRecord(record, "payload");
+    if (payload?.type !== "user_message") continue;
+    const title = titleFromText(textFor(record));
+    if (title) return title;
+  }
 
   for (const record of records) {
     if (roleFor(record) !== "user") continue;
@@ -114,4 +131,59 @@ export function titleFromTracePrefix(
     if (title) return title;
   }
   return undefined;
+}
+
+function isConversationMessage(record: JsonRecord): boolean {
+  const payload = nestedRecord(record, "payload");
+  if (payload?.type === "user_message") return true;
+  const role = roleFor(record);
+  return role === "user" || role === "assistant" || role === "model";
+}
+
+export function messageTextsFromTraceContent(
+  content: string,
+  completeJsonDocument = false,
+): string[] {
+  return recordsFromTracePrefix(content, completeJsonDocument)
+    .filter(isConversationMessage)
+    .map(textFor)
+    .filter((text) => text.length > 0);
+}
+
+function workingDirectoryFromRecords(
+  records: JsonRecord[],
+): string | undefined {
+  for (const record of records) {
+    const info = nestedRecord(record, "info");
+    const payload = nestedRecord(record, "payload");
+    const workingDirectory = firstString(
+      record.cwd,
+      info?.directory,
+      payload?.cwd,
+      record.workingDirectory,
+      payload?.workingDirectory,
+      record.working_directory,
+      payload?.working_directory,
+    );
+    if (workingDirectory) return workingDirectory;
+  }
+  return undefined;
+}
+
+export function metadataFromTracePrefix(
+  content: string,
+  completeJsonDocument = false,
+): SessionTraceMetadata {
+  const records = recordsFromTracePrefix(content, completeJsonDocument);
+  return {
+    title: titleFromRecords(records),
+    workingDirectory: workingDirectoryFromRecords(records),
+  };
+}
+
+export function titleFromTracePrefix(
+  content: string,
+  completeJsonDocument = false,
+): string | undefined {
+  return metadataFromTracePrefix(content, completeJsonDocument).title;
 }

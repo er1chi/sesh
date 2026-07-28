@@ -4,6 +4,7 @@ import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
 import { useDialog } from "@tuiparts/dialog/solid";
+import { toast } from "@tuiparts/toast/solid";
 import { For, createEffect, createSignal } from "solid-js";
 import {
   ConnectHostDialog,
@@ -56,8 +57,24 @@ export function HostsPanel(props: HostsPanelProps) {
     });
     if (!connection) return;
 
+    const connectionPromise = hostsStore.connect(
+      host,
+      connection.passphrase,
+    );
+    toast.promise(connectionPromise, {
+      loading: `Connecting to ${host.name}...`,
+      success: {
+        message: "Connected",
+        description: `Connected to ${host.name}.`,
+      },
+      error: {
+        message: "Connection failed",
+        description: `Could not connect to ${host.name}.`,
+      },
+    });
+
     try {
-      await hostsStore.connect(host, connection.passphrase);
+      await connectionPromise;
       setConnectionError(false);
       // The dialog restores its saved focus on a timer after closing. Move to
       // sessions after that restoration so it cannot steal focus back.

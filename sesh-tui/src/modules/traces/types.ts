@@ -6,6 +6,7 @@ export const syncedTraceAgents = [
   "codex",
   "cursor",
   "gemini",
+  "opencode",
 ] as const;
 
 export type SyncedTraceAgent = (typeof syncedTraceAgents)[number];
@@ -13,6 +14,9 @@ export type SyncedTraceAgent = (typeof syncedTraceAgents)[number];
 export interface TraceLocation {
   agent: SyncedTraceAgent;
   name: string;
+}
+
+export interface FileTraceLocation extends TraceLocation {
   source: string;
   includes: string[];
 }

@@ -1,3 +1,4 @@
+import { OpenCodeCli } from "@/lib/opencode/opencode";
 import type { Host } from "@/types";
 import { chmod, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -5,12 +6,18 @@ import { join } from "node:path";
 import type {
   CommandResult,
   CommandRunner,
+  FileTraceLocation,
   TraceLocation,
   TraceSyncOptions,
   TraceSyncResult,
 } from "./types";
+import { syncOpenCode } from "./opencode/opencode";
+import {
+  connectSshCommandClient,
+  type SshCommandClient,
+} from "./ssh2-command-client";
 
-const traceLocations: TraceLocation[] = [
+const traceLocations: FileTraceLocation[] = [
   {
     agent: "pi",
     name: "sessions",
@@ -169,10 +176,16 @@ async function availableRemoteLocations(
   return new Set(result.stdout.split(/\r?\n/).filter(Boolean));
 }
 
+export type SshCommandClientFactory = (
+  host: Host,
+  passphrase?: string,
+) => Promise<SshCommandClient>;
+
 export interface TracesOptions {
   home?: string;
   mirrorRoot?: string;
   runner?: CommandRunner;
+  sshCommandClientFactory?: SshCommandClientFactory;
 }
 
 export interface ITraces {
@@ -183,12 +196,15 @@ export class Traces implements ITraces {
   private readonly home: string;
   private readonly mirrorRoot: string;
   private readonly runner: CommandRunner;
+  private readonly sshCommandClientFactory: SshCommandClientFactory;
 
   constructor(options: TracesOptions = {}) {
     this.home = options.home ?? homedir();
     this.mirrorRoot =
-      options.mirrorRoot ?? join(options.home ?? homedir(), ".sesh", "traces");
+      options.mirrorRoot ?? join(options.home ?? homedir(), ".sesh");
     this.runner = options.runner ?? runCommand;
+    this.sshCommandClientFactory =
+      options.sshCommandClientFactory ?? connectSshCommandClient;
   }
 
   async syncHost(
@@ -231,7 +247,6 @@ export class Traces implements ITraces {
           "-a",
           "--delete",
           "--delete-excluded",
-          "--prune-empty-dirs",
           "--partial-dir=.rsync-partial",
           "--delay-updates",
           ...location.includes.map((pattern) => `--include=${pattern}`),
@@ -249,6 +264,29 @@ export class Traces implements ITraces {
         const result = await this.runner(command, environment);
         if (result.exitCode !== 0) throw commandError(command, result);
         syncedLocations.push(location);
+      }
+
+      const sshCommandClient =
+        host.kind === "ssh"
+          ? await this.sshCommandClientFactory(host, options.passphrase)
+          : undefined;
+      try {
+        const openCodeResult = await syncOpenCode({
+          hostRoot: destination,
+          client: new OpenCodeCli((command) =>
+            sshCommandClient
+              ? sshCommandClient.run(command)
+              : this.runner(command, environment),
+          ),
+        });
+        if (
+          openCodeResult.status === "synced" ||
+          openCodeResult.status === "unchanged"
+        ) {
+          syncedLocations.push({ agent: "opencode", name: "sessions" });
+        }
+      } finally {
+        await sshCommandClient?.close();
       }
 
       return { host, destination, syncedLocations };

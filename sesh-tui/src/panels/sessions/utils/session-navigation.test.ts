@@ -2,21 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { moveSessionIndex } from "./session-navigation";
 
 describe("moveSessionIndex", () => {
-  test("stays at the final session instead of looping", () => {
-    let selected = 0;
-    for (let step = 0; step < 20; step += 1) {
-      selected = moveSessionIndex(selected, 1, 12);
-    }
-
-    expect(selected).toBe(11);
+  test("wraps from the final session to the first", () => {
+    expect(moveSessionIndex(11, 1, 12)).toBe(0);
   });
 
-  test("can return to and remain at the first session", () => {
-    let selected = 11;
-    for (let step = 0; step < 20; step += 1) {
-      selected = moveSessionIndex(selected, -1, 12);
-    }
+  test("wraps from the first session to the final", () => {
+    expect(moveSessionIndex(0, -1, 12)).toBe(11);
+  });
 
-    expect(selected).toBe(0);
+  test("returns zero when there are no sessions", () => {
+    expect(moveSessionIndex(0, 1, 0)).toBe(0);
   });
 });

@@ -5,18 +5,28 @@ import {
   type GrepMatch,
 } from "@ff-labs/fff-bun";
 import { mkdir } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
+import { createMessageSearchPreview } from "./utils/search-highlight";
+import { readFileUpTo, readLineAt } from "./utils/trace-line";
 
 const FILE_PAGE_SIZE = 10_000;
 const SEARCH_PAGE_SIZE = 2_000;
 const MAX_TRACE_SIZE = 2 * 1024 * 1024 * 1024;
-const supportedAgents = new Set(["pi", "claude", "codex", "cursor", "gemini"]);
+const supportedAgents = new Set([
+  "pi",
+  "claude",
+  "codex",
+  "cursor",
+  "gemini",
+  "opencode",
+]);
 const agentColors: Record<string, string> = {
   pi: colors.blue,
   claude: colors.purple,
   codex: colors.green,
   cursor: colors.blue,
   gemini: colors.yellow,
+  opencode: colors.blue,
 };
 
 interface SessionIndexOptions {
@@ -45,11 +55,21 @@ function relativeParts(relativePath: string): string[] {
   return relativePath.replaceAll("\\", "/").split("/").filter(Boolean);
 }
 
+function isCompleteJson(content: string): boolean {
+  try {
+    JSON.parse(content);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isTracePath(relativePath: string): boolean {
   const parts = relativeParts(relativePath);
   const agent = parts[1];
   return (
     !parts.includes(".rsync-partial") &&
+    !(agent === "opencode" && parts.at(-1) === "updatedat.json") &&
     agent !== undefined &&
     supportedAgents.has(agent) &&
     (/\.jsonl(?:\..*)?$/.test(relativePath) || relativePath.endsWith(".json"))
@@ -110,33 +130,82 @@ export class SessionIndex {
   search(search: string, allSessions: Session[]): Session[] {
     const grepOptions = {
       maxFileSize: MAX_TRACE_SIZE,
-      maxMatchesPerFile: 1,
+      maxMatchesPerFile: 200,
       pageSize: SEARCH_PAGE_SIZE,
       smartCase: true,
       timeBudgetMs: 150,
     } as const;
+    const sessionsByPath = new Map(
+      allSessions.map((session) => [session.relativePath, session]),
+    );
+    const sessionsFromMatches = (items: GrepMatch[]): Session[] => {
+      const matches = new Map<string, Session>();
+      for (const item of items) {
+        const session =
+          sessionsByPath.get(item.relativePath) ?? this.sessionFromFile(item);
+        if (!session || matches.has(session.relativePath)) continue;
+
+        let preview = createMessageSearchPreview(
+          item.lineContent,
+          item.matchRanges,
+          { query: search },
+        );
+        if (!preview && !isCompleteJson(item.lineContent)) {
+          try {
+            const path = join(this.options.root, item.relativePath);
+            if (item.relativePath.endsWith(".json")) {
+              const document = readFileUpTo(path);
+              if (document) {
+                preview = createMessageSearchPreview(
+                  document,
+                  item.matchRanges,
+                  {
+                    query: search,
+                    rangeContent: item.lineContent,
+                  },
+                );
+              }
+            } else {
+              const line = readLineAt(path, item.byteOffset);
+              if (line) {
+                preview = createMessageSearchPreview(line, item.matchRanges, {
+                  query: search,
+                });
+              }
+            }
+          } catch {
+            // The watcher can report a file immediately before rsync replaces it.
+          }
+        }
+        if (!preview) continue;
+
+        matches.set(session.relativePath, {
+          ...session,
+          searchMatch: {
+            lineNumber: item.lineNumber,
+            ...preview,
+          },
+        });
+      }
+      return [...matches.values()];
+    };
+
     let result = this.finder.grep(search, {
       ...grepOptions,
       mode: "plain",
     });
-    if (result.ok && result.value.items.length === 0) {
+    if (!result.ok) throw new Error(result.error);
+
+    let sessions = sessionsFromMatches(result.value.items);
+    if (sessions.length === 0) {
       result = this.finder.grep(search, {
         ...grepOptions,
         mode: "fuzzy",
       });
+      if (!result.ok) throw new Error(result.error);
+      sessions = sessionsFromMatches(result.value.items);
     }
-    if (!result.ok) throw new Error(result.error);
-
-    const sessionsByPath = new Map(
-      allSessions.map((session) => [session.relativePath, session]),
-    );
-    const matches = new Map<string, Session>();
-    for (const item of result.value.items) {
-      const session =
-        sessionsByPath.get(item.relativePath) ?? this.sessionFromFile(item);
-      if (session) matches.set(session.relativePath, session);
-    }
-    return [...matches.values()];
+    return sessions;
   }
 
   destroy(): void {
@@ -157,7 +226,7 @@ export class SessionIndex {
       source: this.options.sourceName(hostDirectory),
       age: ageFromTimestamp(item.modified),
       turns: "—",
-      path: `~/.sesh/traces/${item.relativePath}`,
+      tracePath: `~/.sesh/${item.relativePath}`,
       relativePath: item.relativePath,
       updatedAt: item.modified * 1_000,
     };

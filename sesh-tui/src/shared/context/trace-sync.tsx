@@ -2,6 +2,7 @@ import { Traces } from "@/modules/traces/traces";
 import type { TraceSyncResult } from "@/modules/traces/types";
 import { useHosts } from "@/panels/hosts/context/hosts";
 import { hostKey, type Host } from "@/types";
+import { toast } from "@tuiparts/toast/solid";
 import {
   createContext,
   createEffect,
@@ -28,7 +29,7 @@ export function TraceSyncProvider(props: ParentProps) {
   const [syncingHostKeys, setSyncingHostKeys] = createSignal<string[]>([]);
   const [errors, setErrors] = createSignal<Record<string, string>>({});
   const [revision, setRevision] = createSignal(0);
-  let localSyncStarted = false;
+  const autoSyncStarted = new Set<string>();
 
   const syncHost = (host: Host): Promise<TraceSyncResult> => {
     const key = hostKey(host);
@@ -49,6 +50,7 @@ export function TraceSyncProvider(props: ParentProps) {
         return result;
       })
       .catch((error: unknown) => {
+        console.log(error);
         setErrors((currentErrors) => ({
           ...currentErrors,
           [key]: error instanceof Error ? error.message : String(error),
@@ -60,6 +62,17 @@ export function TraceSyncProvider(props: ParentProps) {
         setSyncingHostKeys((keys) => keys.filter((value) => value !== key));
       });
     inFlight.set(key, sync);
+    toast.promise(sync, {
+      loading: `Syncing sessions from ${host.name}...`,
+      success: {
+        message: "Sync complete",
+        description: `Ingested sessions from ${host.name}.`,
+      },
+      error: {
+        message: "Sync failed",
+        description: `Could not ingest sessions from ${host.name}.`,
+      },
+    });
     return sync;
   };
 
@@ -74,10 +87,18 @@ export function TraceSyncProvider(props: ParentProps) {
   };
 
   createEffect(() => {
-    const localHost = hosts.hosts().find((host) => host.kind === "local");
-    if (!localHost || localSyncStarted) return;
-    localSyncStarted = true;
-    void syncHost(localHost).catch(() => {});
+    const connectedHosts = hosts.connectedHosts();
+    const connectedHostKeys = new Set(connectedHosts.map(hostKey));
+
+    for (const key of autoSyncStarted) {
+      if (!connectedHostKeys.has(key)) autoSyncStarted.delete(key);
+    }
+    for (const host of connectedHosts) {
+      const key = hostKey(host);
+      if (autoSyncStarted.has(key)) continue;
+      autoSyncStarted.add(key);
+      void syncHost(host).catch(() => {});
+    }
   });
 
   return (

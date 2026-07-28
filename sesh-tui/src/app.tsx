@@ -8,9 +8,17 @@ import { moveInList } from "@/utils/navigation";
 import { reactiveMatcherFromSignal, useBindings } from "@opentui/keymap/solid";
 import { useRenderer } from "@opentui/solid";
 import { useDialogState } from "@tuiparts/dialog/solid";
+import { Toaster } from "@tuiparts/toast/solid";
 import { createEffect, createSignal, onMount } from "solid-js";
 
-const zones: Zone[] = ["search", "toolbar", "hosts", "sessions", "resume"];
+const zones: Zone[] = [
+  "search",
+  "toolbar",
+  "hosts",
+  "sessions",
+  "agent-picker",
+  "resume",
+];
 type PanelZone = Extract<Zone, "hosts" | "sessions">;
 
 export function App() {
@@ -32,6 +40,15 @@ export function App() {
 
   const moveZone = (offset: number) => {
     setZone((current) => moveInList(zones, current, offset));
+  };
+
+  const sessionsPanelZone = () => {
+    const currentZone = zone();
+    return currentZone === "sessions" ||
+      currentZone === "agent-picker" ||
+      currentZone === "resume"
+      ? currentZone
+      : null;
   };
 
   createEffect(() => {
@@ -120,18 +137,11 @@ export function App() {
           active={zone() === "hosts"}
           onFocusSessions={() => setZone("sessions")}
         />
-        <SessionsPanel
-          active={
-            zone() === "sessions"
-              ? "sessions"
-              : zone() === "resume"
-                ? "resume"
-                : null
-          }
-        />
+        <SessionsPanel active={sessionsPanelZone()} />
       </box>
 
       <StatusBar zone={zone()} />
+      <Toaster position="top-right" stackingMode="stack" visibleToasts={3} />
     </box>
   );
 }

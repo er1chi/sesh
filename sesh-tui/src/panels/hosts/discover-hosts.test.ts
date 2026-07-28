@@ -10,6 +10,7 @@ describe("parseSshHosts", () => {
         HostName ssh.example.com
         User deploy
         Port 2200
+        IdentityFile ~/.ssh/work_ed25519
 
       Host personal
         HostName personal.example.com
@@ -22,6 +23,9 @@ describe("parseSshHosts", () => {
         detail: "ssh · deploy@ssh.example.com:2200",
         count: "—",
         address: "ssh.example.com",
+        username: "deploy",
+        port: 2200,
+        identityFiles: ["~/.ssh/work_ed25519"],
       },
       {
         kind: "ssh",
@@ -29,6 +33,9 @@ describe("parseSshHosts", () => {
         detail: "ssh · deploy@ssh.example.com:2200",
         count: "—",
         address: "ssh.example.com",
+        username: "deploy",
+        port: 2200,
+        identityFiles: ["~/.ssh/work_ed25519"],
       },
       {
         kind: "ssh",
@@ -59,6 +66,7 @@ describe("parseSshHosts", () => {
         detail: "ssh · first@server",
         count: "—",
         address: "server",
+        username: "first",
       },
     ]);
   });

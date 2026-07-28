@@ -5,6 +5,8 @@ import type { InputRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
 import { createSignal, onCleanup } from "solid-js";
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 interface SearchBarProps {
   active: boolean;
   onSubmit: () => void;
@@ -19,7 +21,10 @@ export function SearchBar(props: SearchBarProps) {
   const updateSearch = (value: string) => {
     setSearch(value);
     if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => sessions.setQuery(value), 120);
+    searchTimer = setTimeout(() => {
+      searchTimer = undefined;
+      sessions.setQuery(value);
+    }, SEARCH_DEBOUNCE_MS);
   };
 
   const submitSearch = () => {

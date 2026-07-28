@@ -7,6 +7,7 @@ interface ParsedHost {
   hostname?: string;
   user?: string;
   port?: string;
+  identityFiles: string[];
 }
 
 function stripComment(line: string): string {
@@ -74,7 +75,7 @@ export function parseSshHosts(config: string): Host[] {
           const existing = hostsByAlias.get(alias);
           if (existing) return existing;
 
-          const host = { alias };
+          const host: ParsedHost = { alias, identityFiles: [] };
           hostsByAlias.set(alias, host);
           parsedHosts.push(host);
           return host;
@@ -101,6 +102,8 @@ export function parseSshHosts(config: string): Host[] {
         host.user = value;
       } else if (key === "port" && host.port === undefined) {
         host.port = value;
+      } else if (key === "identityfile") {
+        host.identityFiles.push(value);
       }
     }
   }
@@ -115,6 +118,11 @@ export function parseSshHosts(config: string): Host[] {
       detail: `ssh · ${destination}`,
       count: "—",
       address,
+      ...(host.user ? { username: host.user } : {}),
+      ...(host.port ? { port: Number(host.port) } : {}),
+      ...(host.identityFiles.length > 0
+        ? { identityFiles: host.identityFiles }
+        : {}),
     };
   });
 }
