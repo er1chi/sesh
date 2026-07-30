@@ -3,7 +3,8 @@ import type { Host } from "@/types";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCommand, Traces } from "./traces";
+import { Traces } from "./traces";
+import { runCommand } from "./utils";
 import type { SshCommandClient } from "./ssh2-command-client";
 import type { CommandRunner } from "./types";
 

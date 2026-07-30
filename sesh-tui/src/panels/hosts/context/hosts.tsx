@@ -1,5 +1,5 @@
 import { SshConfig } from "@/modules/ssh/ssh-config/ssh-config";
-import { testSshConnection } from "@/modules/traces/traces";
+import { testSshConnection } from "@/modules/traces/utils";
 import { hostKey, type Host } from "@/types";
 import { toast } from "@tuiparts/toast/solid";
 import { hostname, homedir } from "node:os";
