@@ -3,12 +3,12 @@ import type { Host } from "@/types";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type {
-  CommandRunner,
-  FileTraceLocation,
-  TraceLocation,
-  TraceSyncOptions,
-  TraceSyncResult,
+import {
+  traceLocations,
+  type CommandRunner,
+  type TraceLocation,
+  type TraceSyncOptions,
+  type TraceSyncResult,
 } from "./types";
 import { syncOpenCode } from "./opencode/opencode";
 import {
@@ -16,45 +16,6 @@ import {
   type SshCommandClient,
 } from "./ssh2-command-client";
 import { commandError, runCommand, sshOptions, withAskpass } from "./utils";
-
-const traceLocations: FileTraceLocation[] = [
-  {
-    agent: "pi",
-    name: "sessions",
-    source: ".pi/agent/sessions",
-    includes: ["*/", "*.jsonl"],
-  },
-  {
-    agent: "claude",
-    name: "projects",
-    source: ".claude/projects",
-    includes: ["*/", "*.jsonl"],
-  },
-  {
-    agent: "codex",
-    name: "sessions",
-    source: ".codex/sessions",
-    includes: ["*/", "*.jsonl"],
-  },
-  {
-    agent: "codex",
-    name: "archived-sessions",
-    source: ".codex/archived_sessions",
-    includes: ["*/", "*.jsonl"],
-  },
-  {
-    agent: "cursor",
-    name: "projects",
-    source: ".cursor/projects",
-    includes: ["*/", "*/agent-transcripts/*.jsonl"],
-  },
-  {
-    agent: "gemini",
-    name: "tmp",
-    source: ".gemini/tmp",
-    includes: ["*/", "*/chats/*.json"],
-  },
-];
 
 export type SshCommandClientFactory = (
   host: Host,
