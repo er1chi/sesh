@@ -75,9 +75,9 @@ export class SshConfig {
 
       if (
         host.name !== hostName &&
-        this
-          .matchingBlocks(blocks, host.name)
-          .some((candidate) => candidate !== block)
+        this.matchingBlocks(blocks, host.name).some(
+          (candidate) => candidate !== block,
+        )
       ) {
         throw new Error(`SSH host already exists: ${host.name}`);
       }
@@ -229,10 +229,7 @@ export class SshConfig {
     return directives;
   }
 
-  private findHostBlocks(
-    config: string,
-    directives: Directive[],
-  ): HostBlock[] {
+  private findHostBlocks(config: string, directives: Directive[]): HostBlock[] {
     const blocks: HostBlock[] = [];
     let current: Omit<HostBlock, "end"> | undefined;
 
@@ -333,10 +330,7 @@ export class SshConfig {
     }
     this.validateValue("Host name", host.name);
 
-    if (
-      !this.isConcreteAlias(host.name) ||
-      /[\s#'"\\]/.test(host.name)
-    ) {
+    if (!this.isConcreteAlias(host.name) || /[\s#'"\\]/.test(host.name)) {
       throw new Error(`Host name is not a concrete SSH alias: ${host.name}`);
     }
 
@@ -382,10 +376,7 @@ export class SshConfig {
     return config.includes("\r\n") ? "\r\n" : "\n";
   }
 
-  private matchingBlocks(
-    blocks: HostBlock[],
-    hostName: string,
-  ): HostBlock[] {
+  private matchingBlocks(blocks: HostBlock[], hostName: string): HostBlock[] {
     return blocks.filter(
       (block) =>
         block.aliases.includes(hostName) && this.isConcreteAlias(hostName),
@@ -398,7 +389,9 @@ export class SshConfig {
       throw new Error(`SSH host does not exist: ${hostName}`);
     }
     if (matches.length > 1 || matches[0]?.aliases.length !== 1) {
-      throw new Error(`SSH host belongs to an ambiguous Host block: ${hostName}`);
+      throw new Error(
+        `SSH host belongs to an ambiguous Host block: ${hostName}`,
+      );
     }
     return matches[0];
   }

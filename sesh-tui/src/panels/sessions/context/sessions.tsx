@@ -66,7 +66,9 @@ export function SessionsProvider(props: ParentProps) {
 
   const sourceName = (hostDirectory: string): string => {
     if (hostDirectory === "local") {
-      return hosts.hosts().find((host) => host.kind === "local")?.name ?? "local";
+      return (
+        hosts.hosts().find((host) => host.kind === "local")?.name ?? "local"
+      );
     }
     const decoded = decodeURIComponent(hostDirectory);
     return hosts.hosts().find((host) => host.name === decoded)?.name ?? decoded;

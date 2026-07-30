@@ -1,9 +1,5 @@
 import { colors, type Session } from "@/types";
-import {
-  FileFinder,
-  type FileItem,
-  type GrepMatch,
-} from "@ff-labs/fff-bun";
+import { FileFinder, type FileItem, type GrepMatch } from "@ff-labs/fff-bun";
 import { mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createMessageSearchPreview } from "./utils/search-highlight";
@@ -228,8 +224,7 @@ export class SessionIndex {
       !(agent === "opencode" && parts.at(-1) === "updatedat.json") &&
       agent !== undefined &&
       supportedAgents.has(agent) &&
-      (/\.jsonl(?:\..*)?$/.test(relativePath) ||
-        relativePath.endsWith(".json"))
+      (/\.jsonl(?:\..*)?$/.test(relativePath) || relativePath.endsWith(".json"))
     );
   }
 }

@@ -61,9 +61,7 @@ function sessionFileName(sessionId: string): string {
   return `${sessionId}.json`;
 }
 
-function manifestEntry(
-  session: OpenCodeSessionSummary,
-): OpenCodeManifestEntry {
+function manifestEntry(session: OpenCodeSessionSummary): OpenCodeManifestEntry {
   return {
     updated: session.updated,
     directory: session.directory,
@@ -96,8 +94,10 @@ function validManifestEntry(
   }
 
   try {
-    return manifestEntry({ id: sessionId, updated, directory }).relativePath ===
-      relativePath;
+    return (
+      manifestEntry({ id: sessionId, updated, directory }).relativePath ===
+      relativePath
+    );
   } catch {
     return false;
   }
@@ -174,7 +174,9 @@ async function exportSession(
 ): Promise<void> {
   const path = absolutePath(stagingRoot, entry.relativePath);
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, await client.exportSession(session.id), { mode: 0o600 });
+  await writeFile(path, await client.exportSession(session.id), {
+    mode: 0o600,
+  });
   const updatedAt = new Date(session.updated);
   await utimes(path, updatedAt, updatedAt);
 }
@@ -213,7 +215,11 @@ async function reconcileExports(
   return removed;
 }
 
-export type OpenCodeSyncStatus = "synced" | "unchanged" | "empty" | "unavailable";
+export type OpenCodeSyncStatus =
+  | "synced"
+  | "unchanged"
+  | "empty"
+  | "unavailable";
 
 export interface OpenCodeSyncResult {
   status: OpenCodeSyncStatus;

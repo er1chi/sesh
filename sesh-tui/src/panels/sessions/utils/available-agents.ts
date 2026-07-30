@@ -25,17 +25,12 @@ export async function discoverAvailableAgents(
     });
     return entries
       .filter(
-        (entry) =>
-          entry.isDirectory() && agentDirectoryName.test(entry.name),
+        (entry) => entry.isDirectory() && agentDirectoryName.test(entry.name),
       )
       .map((entry) => entry.name)
       .sort((left, right) => left.localeCompare(right));
   } catch (cause) {
-    if (
-      cause instanceof Error &&
-      "code" in cause &&
-      cause.code === "ENOENT"
-    ) {
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") {
       return [];
     }
     throw cause;

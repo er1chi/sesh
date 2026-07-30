@@ -98,7 +98,9 @@ function rangesForMessage(
       Buffer.byteLength(message.slice(0, matchStart)),
       Buffer.byteLength(message.slice(0, matchEnd)),
     ];
-    if (!ranges.some(([start, end]) => start === range[0] && end === range[1])) {
+    if (
+      !ranges.some(([start, end]) => start === range[0] && end === range[1])
+    ) {
       ranges.push(range);
     }
     cursor = Math.max(cursor, matchEnd);
@@ -135,10 +137,13 @@ export function createSearchPreview(
 ): SearchPreview {
   const bytes = Buffer.from(content, "utf8");
   const normalizedRanges = ranges
-    .map(([start, end]) => [
-      Math.max(0, Math.min(start, bytes.length)),
-      Math.max(0, Math.min(end, bytes.length)),
-    ] as const)
+    .map(
+      ([start, end]) =>
+        [
+          Math.max(0, Math.min(start, bytes.length)),
+          Math.max(0, Math.min(end, bytes.length)),
+        ] as const,
+    )
     .filter(([start, end]) => end > start)
     .sort(([left], [right]) => left - right);
   const firstMatch = normalizedRanges[0];
@@ -181,10 +186,12 @@ export function createSearchPreview(
     const visibleStart = Math.max(rangeStart, start);
     const visibleEnd = Math.min(rangeEnd, end);
     if (visibleEnd <= visibleStart) return [];
-    return [[
-      prefixBytes + visibleStart - start,
-      prefixBytes + visibleEnd - start,
-    ] as [number, number]];
+    return [
+      [
+        prefixBytes + visibleStart - start,
+        prefixBytes + visibleEnd - start,
+      ] as [number, number],
+    ];
   });
 
   return {
@@ -201,10 +208,13 @@ export function splitSearchHighlight(
 
   const bytes = Buffer.from(content, "utf8");
   const normalizedRanges = ranges
-    .map(([start, end]) => [
-      Math.max(0, Math.min(start, bytes.length)),
-      Math.max(0, Math.min(end, bytes.length)),
-    ] as const)
+    .map(
+      ([start, end]) =>
+        [
+          Math.max(0, Math.min(start, bytes.length)),
+          Math.max(0, Math.min(end, bytes.length)),
+        ] as const,
+    )
     .filter(([start, end]) => end > start)
     .sort(([left], [right]) => left - right);
   const segments: SearchHighlightSegment[] = [];

@@ -1,9 +1,6 @@
 import { useAppConfigStore } from "@/shared/context/app-state";
 import { colors, type Host } from "@/types";
-import {
-  displayHostDetail,
-  displayHostName,
-} from "../utils/host-display";
+import { displayHostDetail, displayHostName } from "../utils/host-display";
 
 interface HostRowProps {
   host: Host;
@@ -40,7 +37,7 @@ export function HostRow(props: HostRowProps) {
         </box>
         <text fg={colors.muted}>{props.host.count}</text>
       </box>
-      <text fg={colors.dim}>  {hostDetail()}</text>
+      <text fg={colors.dim}> {hostDetail()}</text>
     </box>
   );
 }

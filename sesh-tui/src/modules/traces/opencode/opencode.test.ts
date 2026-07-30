@@ -19,9 +19,9 @@ async function temporaryDirectory(): Promise<string> {
 
 afterEach(async () => {
   await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true }),
-    ),
+    temporaryDirectories
+      .splice(0)
+      .map((directory) => rm(directory, { recursive: true, force: true })),
   );
 });
 
@@ -74,12 +74,7 @@ describe("syncOpenCode", () => {
     );
     expect(
       await Bun.file(
-        join(
-          hostRoot,
-          "opencode",
-          "--Users--alice--work",
-          "ses_one.json",
-        ),
+        join(hostRoot, "opencode", "--Users--alice--work", "ses_one.json"),
       ).json(),
     ).toEqual({ info: { id: "ses_one" } });
     expect(
@@ -92,14 +87,12 @@ describe("syncOpenCode", () => {
         ses_one: {
           updated: 200,
           directory: "/Users/alice/work",
-          relativePath:
-            "opencode/--Users--alice--work/ses_one.json",
+          relativePath: "opencode/--Users--alice--work/ses_one.json",
         },
         ses_two: {
           updated: 100,
           directory: "/Users/alice/other",
-          relativePath:
-            "opencode/--Users--alice--other/ses_two.json",
+          relativePath: "opencode/--Users--alice--other/ses_two.json",
         },
       },
     });
@@ -158,10 +151,7 @@ describe("syncOpenCode", () => {
 
     const result = await syncOpenCode({
       hostRoot,
-      client: clientFor(
-        [session("ses_move", 200, "/work/new")],
-        exports,
-      ),
+      client: clientFor([session("ses_move", 200, "/work/new")], exports),
     });
 
     expect(result).toEqual({
@@ -226,12 +216,7 @@ describe("syncOpenCode", () => {
     });
     expect(
       await Bun.file(
-        join(
-          hostRoot,
-          "opencode",
-          "--Users--alice--work",
-          "ses_one.json",
-        ),
+        join(hostRoot, "opencode", "--Users--alice--work", "ses_one.json"),
       ).exists(),
     ).toBe(false);
   });
@@ -259,12 +244,7 @@ describe("syncOpenCode", () => {
     });
     expect(
       await Bun.file(
-        join(
-          hostRoot,
-          "opencode",
-          "--Users--alice--work",
-          "ses_one.json",
-        ),
+        join(hostRoot, "opencode", "--Users--alice--work", "ses_one.json"),
       ).exists(),
     ).toBe(true);
   });
@@ -292,12 +272,7 @@ describe("syncOpenCode", () => {
     expect(await readFile(manifestPath, "utf8")).toBe(manifestBefore);
     expect(
       await Bun.file(
-        join(
-          hostRoot,
-          "opencode",
-          "--Users--alice--work",
-          "ses_one.json",
-        ),
+        join(hostRoot, "opencode", "--Users--alice--work", "ses_one.json"),
       ).json(),
     ).toEqual({ info: { id: "ses_one" } });
   });

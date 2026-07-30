@@ -17,7 +17,8 @@ function firstString(...values: unknown[]): string | undefined {
 
 function contentText(value: unknown): string {
   if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value.map(contentText).filter(Boolean).join("\n");
+  if (Array.isArray(value))
+    return value.map(contentText).filter(Boolean).join("\n");
   if (!isRecord(value)) return "";
 
   const direct = firstString(

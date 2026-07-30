@@ -114,7 +114,9 @@ describe("createMessageSearchPreview", () => {
     });
     const start = Buffer.from(line).indexOf("height");
 
-    expect(createMessageSearchPreview(line, [[start, start + 6]])).toBeUndefined();
+    expect(
+      createMessageSearchPreview(line, [[start, start + 6]]),
+    ).toBeUndefined();
   });
 
   test("ignores matches in JSON fields instead of message content", () => {
@@ -124,7 +126,9 @@ describe("createMessageSearchPreview", () => {
     });
     const start = Buffer.from(line).indexOf("role");
 
-    expect(createMessageSearchPreview(line, [[start, start + 4]])).toBeUndefined();
+    expect(
+      createMessageSearchPreview(line, [[start, start + 4]]),
+    ).toBeUndefined();
   });
 });
 

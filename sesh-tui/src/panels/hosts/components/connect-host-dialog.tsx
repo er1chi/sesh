@@ -1,10 +1,7 @@
 import { useAppConfigStore } from "@/shared/context/app-state";
 import { colors, type Host } from "@/types";
 import type { PromptContext } from "@tuiparts/dialog/solid";
-import {
-  displayHostDetail,
-  displayHostName,
-} from "../utils/host-display";
+import { displayHostDetail, displayHostName } from "../utils/host-display";
 import { MaskedInput } from "./masked-input";
 
 export interface ConnectHostResult {

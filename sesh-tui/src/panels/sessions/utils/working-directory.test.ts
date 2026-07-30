@@ -3,9 +3,9 @@ import { displayWorkingDirectory } from "./working-directory";
 
 describe("displayWorkingDirectory", () => {
   test("abbreviates Unix home directories", () => {
-    expect(
-      displayWorkingDirectory("/Users/c1re/Developer/projects/sesh"),
-    ).toBe("~/Developer/projects/sesh");
+    expect(displayWorkingDirectory("/Users/c1re/Developer/projects/sesh")).toBe(
+      "~/Developer/projects/sesh",
+    );
     expect(displayWorkingDirectory("/home/c1re/projects/sesh")).toBe(
       "~/projects/sesh",
     );

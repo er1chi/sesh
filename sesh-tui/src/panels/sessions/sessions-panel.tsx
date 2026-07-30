@@ -144,10 +144,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
   }));
 
   useActiveFocus(() => props.active === "sessions", sessionsPanel);
-  useActiveFocus(
-    () => props.active === "agent-picker",
-    agentPickerControl,
-  );
+  useActiveFocus(() => props.active === "agent-picker", agentPickerControl);
   useActiveFocus(() => props.active === "resume", resumeControl);
 
   createEffect(() => {
@@ -176,7 +173,10 @@ export function SessionsPanel(props: SessionsPanelProps) {
     const index = selectedIndex();
     const currentSessions = sessions();
     const start = Math.max(index - METADATA_PREFETCH_ROWS, 0);
-    const end = Math.min(index + METADATA_PREFETCH_ROWS, currentSessions.length);
+    const end = Math.min(
+      index + METADATA_PREFETCH_ROWS,
+      currentSessions.length,
+    );
     sessionStore.loadMetadata(currentSessions.slice(start, end));
     sessionsList()?.scrollChildIntoView(`session-row-${index}`);
   });

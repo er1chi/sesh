@@ -76,10 +76,7 @@ export class OpenCodeCli implements OpenCodeClient {
     return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 
-  private parseSession(
-    value: unknown,
-    index: number,
-  ): OpenCodeSessionSummary {
+  private parseSession(value: unknown, index: number): OpenCodeSessionSummary {
     if (!this.isRecord(value)) {
       throw new Error(`Invalid OpenCode session at index ${index}`);
     }

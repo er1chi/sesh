@@ -13,8 +13,8 @@ import {
 import type { CommandResult } from "./types";
 
 const REMOTE_PATH_MARKER = "__SESH_PATH__";
-const defaultIdentityFiles = ["id_ed25519", "id_ecdsa", "id_rsa"].map(
-  (name) => join(homedir(), ".ssh", name),
+const defaultIdentityFiles = ["id_ed25519", "id_ecdsa", "id_rsa"].map((name) =>
+  join(homedir(), ".ssh", name),
 );
 
 export interface SshCommandClient {

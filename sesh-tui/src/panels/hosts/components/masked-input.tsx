@@ -40,12 +40,7 @@ export function MaskedInput(props: MaskedInputProps) {
         onInput={(nextValue) => setValue(nextValue)}
         onSubmit={() => props.onSubmit(value())}
       />
-      <text
-        position="absolute"
-        left={1}
-        top={0}
-        fg={colors.foreground}
-      >
+      <text position="absolute" left={1} top={0} fg={colors.foreground}>
         {maskedValue()}
       </text>
     </box>

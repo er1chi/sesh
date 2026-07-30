@@ -17,9 +17,9 @@ async function temporaryDirectory(): Promise<string> {
 
 afterEach(async () => {
   await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true }),
-    ),
+    temporaryDirectories
+      .splice(0)
+      .map((directory) => rm(directory, { recursive: true, force: true })),
   );
 });
 
@@ -76,7 +76,9 @@ describe("Traces", () => {
       count: "—",
     };
 
-    const result = await new Traces({ home, mirrorRoot, runner }).syncHost(host);
+    const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
+      host,
+    );
 
     expect(result.syncedLocations.map((location) => location.agent)).toEqual([
       "pi",
@@ -157,7 +159,9 @@ describe("Traces", () => {
       count: "—",
     };
 
-    const result = await new Traces({ home, mirrorRoot, runner }).syncHost(host);
+    const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
+      host,
+    );
 
     expect(result.syncedLocations.map((location) => location.agent)).toEqual([
       "opencode",

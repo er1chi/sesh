@@ -30,9 +30,7 @@ export function HostsPanel(props: HostsPanelProps) {
   const moveSelection = (direction: NavigationDirection) => {
     if (hosts().length === 0) return;
 
-    setSelectedIndex((index) =>
-      wrapIndex(index + direction, hosts().length),
-    );
+    setSelectedIndex((index) => wrapIndex(index + direction, hosts().length));
   };
 
   const activateSelectedHost = async () => {
@@ -57,10 +55,7 @@ export function HostsPanel(props: HostsPanelProps) {
     });
     if (!connection) return;
 
-    const connectionPromise = hostsStore.connect(
-      host,
-      connection.passphrase,
-    );
+    const connectionPromise = hostsStore.connect(host, connection.passphrase);
     toast.promise(connectionPromise, {
       loading: `Connecting to ${host.name}...`,
       success: {

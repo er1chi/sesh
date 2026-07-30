@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  metadataFromTracePrefix,
-  titleFromTracePrefix,
-} from "./session-title";
+import { metadataFromTracePrefix, titleFromTracePrefix } from "./session-title";
 
 describe("titleFromTracePrefix", () => {
   test("uses the first user message in JSONL traces", () => {

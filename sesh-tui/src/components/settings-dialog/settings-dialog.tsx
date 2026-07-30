@@ -1,17 +1,15 @@
-import { createSignal, type Ref } from "solid-js";
+import { createSignal } from "solid-js";
 import { useDialogKeyboard } from "@tuiparts/dialog/solid";
 
 import type { PromptContext } from "@tuiparts/dialog/solid";
 import type { InteractiveDialogState, UserSettings } from "./types";
-import type { InputRenderable } from "@opentui/core";
 
 interface ISettingsDialog {
   ctx: PromptContext<UserSettings & InteractiveDialogState>;
 }
 
 export function SettingsDialog(props: ISettingsDialog) {
-  const [isDirty, setIsDirty] = createSignal(false);
-  let inputRefs: Ref<InputRenderable | undefined>[] = [];
+  const [isDirty] = createSignal(false);
 
   useDialogKeyboard((key) => {
     if (key.ctrl) {

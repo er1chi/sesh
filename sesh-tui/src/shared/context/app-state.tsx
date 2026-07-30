@@ -1,9 +1,5 @@
 import { type } from "arktype";
-import {
-  createContext,
-  useContext,
-  type ParentProps,
-} from "solid-js";
+import { createContext, useContext, type ParentProps } from "solid-js";
 import { createStore, type Store } from "solid-js/store";
 
 export interface AppConfig {
@@ -34,8 +30,7 @@ export function createAppConfigStore(
 
   return {
     config,
-    setHideIpAddresses: (hidden) =>
-      setConfig("hideIpAddresses", hidden),
+    setHideIpAddresses: (hidden) => setConfig("hideIpAddresses", hidden),
     displayNetworkAddress(value) {
       if (!config.hideIpAddresses) return value;
 
@@ -48,9 +43,7 @@ export function createAppConfigStore(
 
 const AppConfigContext = createContext<AppConfigStore>();
 
-export function AppConfigProvider(
-  props: ParentProps<AppConfigProviderProps>,
-) {
+export function AppConfigProvider(props: ParentProps<AppConfigProviderProps>) {
   const store = createAppConfigStore(props.initial);
 
   return (

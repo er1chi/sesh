@@ -1,10 +1,4 @@
-import {
-  closeSync,
-  openSync,
-  readFileSync,
-  readSync,
-  statSync,
-} from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
 const READ_CHUNK_SIZE = 64 * 1024;
 const DEFAULT_MAX_LINE_SIZE = 8 * 1024 * 1024;
@@ -48,7 +42,8 @@ export function readLineAt(
 
       const content = buffer.subarray(0, bytesRead);
       const newline = content.indexOf(0x0a);
-      const lineContent = newline === -1 ? content : content.subarray(0, newline);
+      const lineContent =
+        newline === -1 ? content : content.subarray(0, newline);
       chunks.push(Buffer.from(lineContent));
       total += lineContent.length;
       if (newline !== -1) break;
