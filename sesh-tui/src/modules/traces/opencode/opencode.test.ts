@@ -7,7 +7,7 @@ import {
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mapOpenCodeDirectory, syncOpenCode } from "./opencode";
+import { OpencodeSync, type OpencodeSyncResult } from "./opencode";
 
 const temporaryDirectories: string[] = [];
 
@@ -48,7 +48,14 @@ function session(
   return { id, directory, updated };
 }
 
-describe("syncOpenCode", () => {
+function syncOpenCode(options: {
+  hostRoot: string;
+  client: IOpencode;
+}): Promise<OpencodeSyncResult> {
+  return new OpencodeSync(options).sync();
+}
+
+describe("OpencodeSync", () => {
   test("exports every session on the initial sync and writes a manifest", async () => {
     const hostRoot = await temporaryDirectory();
     const exports: string[] = [];
@@ -69,9 +76,6 @@ describe("syncOpenCode", () => {
       total: 2,
     });
     expect(exports).toEqual(["ses_one", "ses_two"]);
-    expect(mapOpenCodeDirectory("/Users/alice/work")).toBe(
-      "--Users--alice--work",
-    );
     expect(
       await Bun.file(
         join(hostRoot, "opencode", "--Users--alice--work", "ses_one.json"),

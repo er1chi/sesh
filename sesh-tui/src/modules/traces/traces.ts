@@ -10,7 +10,7 @@ import {
   type TraceSyncOptions,
   type TraceSyncResult,
 } from "./types";
-import { syncOpenCode } from "./opencode/opencode";
+import { OpencodeSync } from "./opencode/opencode";
 import {
   connectSshCommandClient,
   type SshCommandClient,
@@ -107,14 +107,14 @@ export class Traces implements ITraces {
           ? await this.sshCommandClientFactory(host, options.passphrase)
           : undefined;
       try {
-        const openCodeResult = await syncOpenCode({
+        const openCodeResult = await new OpencodeSync({
           hostRoot: destination,
           client: new Opencode((command) =>
             sshCommandClient
               ? sshCommandClient.run(command)
               : this.runner(command, environment),
           ),
-        });
+        }).sync();
         if (
           openCodeResult.status === "synced" ||
           openCodeResult.status === "unchanged"
