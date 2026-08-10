@@ -15,24 +15,32 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
+import { type } from "arktype";
 
 const manifestVersion = 1;
 const manifestDirectoryName = ".sync";
 const manifestFileName = "opencode.json";
 const dirtyFileName = "opencode.dirty";
 
-type JsonRecord = Record<string, unknown>;
+const opencodeManifestEntry = type({
+  updated: "number.integer & number.safe >= 0",
+  directory: "string",
+  relativePath: "string",
+  "+": "delete",
+});
 
-interface OpencodeManifestEntry {
-  updated: number;
-  directory: string;
-  relativePath: string;
-}
+const opencodeManifestSessions = type({
+  "[string]": opencodeManifestEntry,
+}).narrow((value) => !Array.isArray(value));
 
-interface OpencodeManifest {
-  version: typeof manifestVersion;
-  sessions: Record<string, OpencodeManifestEntry>;
-}
+const opencodeManifest = type({
+  version: `${manifestVersion}`,
+  sessions: opencodeManifestSessions,
+  "+": "delete",
+});
+
+type OpencodeManifestEntry = typeof opencodeManifestEntry.infer;
+type OpencodeManifest = typeof opencodeManifest.infer;
 
 interface CurrentSyncState {
   manifest: OpencodeManifest;
@@ -225,31 +233,19 @@ export class OpencodeSync implements IOpencodeSync {
     };
 
     try {
-      const value: unknown = JSON.parse(
-        await readFile(this.manifestPath, "utf8"),
+      const manifest = opencodeManifest(
+        JSON.parse(await readFile(this.manifestPath, "utf8")),
       );
-      if (
-        !this.isRecord(value) ||
-        value.version !== manifestVersion ||
-        !this.isRecord(value.sessions)
-      ) {
+      if (manifest instanceof type.errors) {
         return { manifest: empty, valid: false };
       }
 
-      const entries: [string, OpencodeManifestEntry][] = [];
-      for (const [sessionId, entry] of Object.entries(value.sessions)) {
+      for (const [sessionId, entry] of Object.entries(manifest.sessions)) {
         if (!this.validManifestEntry(sessionId, entry)) {
           return { manifest: empty, valid: false };
         }
-        entries.push([sessionId, entry]);
       }
-      return {
-        manifest: {
-          version: manifestVersion,
-          sessions: Object.fromEntries(entries),
-        },
-        valid: true,
-      };
+      return { manifest, valid: true };
     } catch {
       return { manifest: empty, valid: false };
     }
@@ -257,24 +253,15 @@ export class OpencodeSync implements IOpencodeSync {
 
   private validManifestEntry(
     sessionId: string,
-    value: unknown,
-  ): value is OpencodeManifestEntry {
-    if (!this.isRecord(value)) return false;
-    const { updated, directory, relativePath } = value;
-    if (
-      typeof updated !== "number" ||
-      !Number.isSafeInteger(updated) ||
-      updated < 0 ||
-      typeof directory !== "string" ||
-      typeof relativePath !== "string"
-    ) {
-      return false;
-    }
-
+    entry: OpencodeManifestEntry,
+  ): boolean {
     try {
       return (
-        this.createManifestEntry({ id: sessionId, updated, directory })
-          .relativePath === relativePath
+        this.createManifestEntry({
+          id: sessionId,
+          updated: entry.updated,
+          directory: entry.directory,
+        }).relativePath === entry.relativePath
       );
     } catch {
       return false;
@@ -405,9 +392,5 @@ export class OpencodeSync implements IOpencodeSync {
       left.directory === right.directory &&
       left.relativePath === right.relativePath
     );
-  }
-
-  private isRecord(value: unknown): value is JsonRecord {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 }

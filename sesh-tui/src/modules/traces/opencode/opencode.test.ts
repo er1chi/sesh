@@ -4,7 +4,7 @@ import {
   OpencodeUnavailableError,
   type OpencodeSessionSummary,
 } from "@/lib/opencode/opencode";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpencodeSync, type OpencodeSyncResult } from "./opencode";
@@ -120,6 +120,30 @@ describe("OpencodeSync", () => {
       total: 1,
     });
     expect(exports).toEqual([]);
+  });
+
+  test("replaces a manifest whose sessions value is not a record", async () => {
+    const hostRoot = await temporaryDirectory();
+    const syncRoot = join(hostRoot, ".sync");
+    const manifestPath = join(syncRoot, "opencode.json");
+    await mkdir(syncRoot);
+    await Bun.write(manifestPath, JSON.stringify({ version: 1, sessions: [] }));
+
+    const result = await syncOpenCode({
+      hostRoot,
+      client: clientFor([]),
+    });
+
+    expect(result).toEqual({
+      status: "empty",
+      exported: 0,
+      removed: 0,
+      total: 0,
+    });
+    expect(await Bun.file(manifestPath).json()).toEqual({
+      version: 1,
+      sessions: {},
+    });
   });
 
   test("exports only sessions whose metadata changed", async () => {
