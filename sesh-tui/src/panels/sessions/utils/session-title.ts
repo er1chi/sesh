@@ -1,12 +1,14 @@
-type JsonRecord = Record<string, unknown>;
+import { type } from "arktype";
 
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const jsonRecord = type({
+  "[string]": "unknown",
+}).narrow((value) => !Array.isArray(value));
+
+type JsonRecord = typeof jsonRecord.infer;
 
 function nestedRecord(record: JsonRecord, key: string): JsonRecord | undefined {
   const value = record[key];
-  return isRecord(value) ? value : undefined;
+  return jsonRecord.allows(value) ? value : undefined;
 }
 
 function firstString(...values: unknown[]): string | undefined {
@@ -19,7 +21,7 @@ function contentText(value: unknown): string {
   if (typeof value === "string") return value;
   if (Array.isArray(value))
     return value.map(contentText).filter(Boolean).join("\n");
-  if (!isRecord(value)) return "";
+  if (!jsonRecord.allows(value)) return "";
 
   const direct = firstString(
     value.text,
@@ -67,13 +69,15 @@ function textFor(record: JsonRecord): string {
 }
 
 function recordsFromJson(value: unknown): JsonRecord[] {
-  if (Array.isArray(value)) return value.filter(isRecord);
-  if (!isRecord(value)) return [];
+  if (Array.isArray(value)) return value.filter(jsonRecord.allows);
+  if (!jsonRecord.allows(value)) return [];
 
   const records = [value];
   for (const key of ["messages", "history", "conversation"]) {
     const nested = value[key];
-    if (Array.isArray(nested)) records.push(...nested.filter(isRecord));
+    if (Array.isArray(nested)) {
+      records.push(...nested.filter(jsonRecord.allows));
+    }
   }
   return records;
 }
@@ -84,7 +88,7 @@ function recordsFromJsonLines(content: string): JsonRecord[] {
     if (!line.trim()) continue;
     try {
       const value: unknown = JSON.parse(line);
-      if (isRecord(value)) records.push(value);
+      if (jsonRecord.allows(value)) records.push(value);
     } catch {
       // A partial final line is expected when only a prefix was read.
     }
