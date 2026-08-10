@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  OpenCodeUnavailableError,
-  type OpenCodeClient,
-  type OpenCodeSessionSummary,
+  type IOpencode,
+  OpencodeUnavailableError,
+  type OpencodeSessionSummary,
 } from "@/lib/opencode/opencode";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,9 +26,9 @@ afterEach(async () => {
 });
 
 function clientFor(
-  sessions: OpenCodeSessionSummary[],
+  sessions: OpencodeSessionSummary[],
   exports: string[] = [],
-): OpenCodeClient {
+): IOpencode {
   return {
     async listSessions() {
       return sessions;
@@ -44,7 +44,7 @@ function session(
   id: string,
   updated: number,
   directory = "/Users/alice/work",
-): OpenCodeSessionSummary {
+): OpencodeSessionSummary {
   return { id, directory, updated };
 }
 
@@ -225,9 +225,9 @@ describe("syncOpenCode", () => {
     const hostRoot = await temporaryDirectory();
     const sessions = [session("ses_one", 100)];
     await syncOpenCode({ hostRoot, client: clientFor(sessions) });
-    const client: OpenCodeClient = {
+    const client: IOpencode = {
       async listSessions() {
-        throw new OpenCodeUnavailableError();
+        throw new OpencodeUnavailableError();
       },
       async exportSession() {
         throw new Error("not used");
@@ -257,7 +257,7 @@ describe("syncOpenCode", () => {
     });
     const manifestPath = join(hostRoot, ".sync", "opencode.json");
     const manifestBefore = await readFile(manifestPath, "utf8");
-    const client: OpenCodeClient = {
+    const client: IOpencode = {
       async listSessions() {
         return [session("ses_one", 200)];
       },

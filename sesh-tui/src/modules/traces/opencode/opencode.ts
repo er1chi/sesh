@@ -1,7 +1,7 @@
 import {
-  OpenCodeUnavailableError,
-  type OpenCodeClient,
-  type OpenCodeSessionSummary,
+  type IOpencode,
+  OpencodeUnavailableError,
+  type OpencodeSessionSummary,
 } from "@/lib/opencode/opencode";
 import {
   mkdir,
@@ -61,7 +61,7 @@ function sessionFileName(sessionId: string): string {
   return `${sessionId}.json`;
 }
 
-function manifestEntry(session: OpenCodeSessionSummary): OpenCodeManifestEntry {
+function manifestEntry(session: OpencodeSessionSummary): OpenCodeManifestEntry {
   return {
     updated: session.updated,
     directory: session.directory,
@@ -168,8 +168,8 @@ function sameEntry(
 
 async function exportSession(
   stagingRoot: string,
-  client: OpenCodeClient,
-  session: OpenCodeSessionSummary,
+  client: IOpencode,
+  session: OpencodeSessionSummary,
   entry: OpenCodeManifestEntry,
 ): Promise<void> {
   const path = absolutePath(stagingRoot, entry.relativePath);
@@ -230,24 +230,24 @@ export interface OpenCodeSyncResult {
 
 export interface OpenCodeSyncOptions {
   hostRoot: string;
-  client: OpenCodeClient;
+  client: IOpencode;
 }
 
 export async function syncOpenCode(
   options: OpenCodeSyncOptions,
 ): Promise<OpenCodeSyncResult> {
   const { hostRoot, client } = options;
-  let sessions: OpenCodeSessionSummary[];
+  let sessions: OpencodeSessionSummary[];
   try {
     sessions = await client.listSessions();
   } catch (cause) {
-    if (cause instanceof OpenCodeUnavailableError) {
+    if (cause instanceof OpencodeUnavailableError) {
       return { status: "unavailable", exported: 0, removed: 0, total: 0 };
     }
     throw cause;
   }
 
-  const sessionsById = new Map<string, OpenCodeSessionSummary>();
+  const sessionsById = new Map<string, OpencodeSessionSummary>();
   const nextManifest: OpenCodeManifest = {
     version: manifestVersion,
     sessions: {},
@@ -265,7 +265,7 @@ export async function syncOpenCode(
   const dirtyPath = join(syncRoot, dirtyFileName);
   const { manifest, valid } = await readManifest(manifestPath);
   const dirty = await fileExists(dirtyPath);
-  const changed: OpenCodeSessionSummary[] = [];
+  const changed: OpencodeSessionSummary[] = [];
 
   for (const session of sessions) {
     const next = nextManifest.sessions[session.id];

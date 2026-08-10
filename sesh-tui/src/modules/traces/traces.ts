@@ -1,4 +1,4 @@
-import { OpenCodeCli } from "@/lib/opencode/opencode";
+import { Opencode } from "@/lib/opencode/opencode";
 import type { Host } from "@/types";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -109,7 +109,7 @@ export class Traces implements ITraces {
       try {
         const openCodeResult = await syncOpenCode({
           hostRoot: destination,
-          client: new OpenCodeCli((command) =>
+          client: new Opencode((command) =>
             sshCommandClient
               ? sshCommandClient.run(command)
               : this.runner(command, environment),
