@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, normalize, sep } from "node:path";
+import { basename, dirname, extname, join, normalize, sep } from "node:path";
 
 const SCHEMA_VERSION = "sesh.session.v1" as const;
 
 type JsonRecord = Record<string, unknown>;
-type IngestAgent = "pi" | "codex";
+export type IngestAgent = "pi" | "claude" | "codex" | "cursor" | "opencode";
 
 export type NormalizedEventKind =
   | "system"
@@ -98,7 +98,10 @@ export interface IngestOptions {
 export interface I_Ingest {
   ingest(outputPath?: string): Promise<IngestResult>;
   normalizePi(content: string, sourcePath?: string): NormalizedSession;
+  normalizeClaude(content: string, sourcePath?: string): NormalizedSession;
   normalizeCodex(content: string, sourcePath?: string): NormalizedSession;
+  normalizeCursor(content: string, sourcePath?: string): NormalizedSession;
+  normalizeOpenCode(content: string, sourcePath?: string): NormalizedSession;
 }
 
 export class Ingest implements I_Ingest {
@@ -128,10 +131,7 @@ export class Ingest implements I_Ingest {
 
         try {
           const content = await Bun.file(path).text();
-          const session =
-            agent === "pi"
-              ? this.normalizePi(content, path)
-              : this.normalizeCodex(content, path);
+          const session = this.normalize(agent, content, path);
           sink.write(`${JSON.stringify(session)}\n`);
           written++;
         } catch (cause) {
@@ -338,6 +338,220 @@ export class Ingest implements I_Ingest {
     };
   }
 
+  normalizeClaude(content: string, sourcePath = ""): NormalizedSession {
+    const allRecords = this.parseJsonLines(
+      content,
+      sourcePath || "Claude trace",
+    );
+    const sessionId =
+      allRecords
+        .map((record) => this.firstString(record.sessionId, record.session_id))
+        .find(Boolean) ?? this.sessionIdFromPath(sourcePath, content, "claude");
+    const branch = this.claudeActiveBranch(allRecords);
+    const records = [
+      ...allRecords.filter((record) => record.type === "summary"),
+      ...(branch.length > 0 ? branch : allRecords).filter(
+        (record) => record.type !== "summary",
+      ),
+    ];
+    const events: Omit<NormalizedEvent, "sequence">[] = [];
+    let model = "";
+    let version = "";
+    let workingDirectory = "";
+    let finalStopReason = "";
+    let tools: unknown[] | undefined;
+    const toolNames = new Map<string, string>();
+    const usage = {
+      input_tokens: 0,
+      output_tokens: 0,
+      cached_input_tokens: 0,
+      cache_write_input_tokens: 0,
+      total_tokens: 0,
+    };
+    let hasUsage = false;
+
+    for (const record of records) {
+      const timestamp = this.timestamp(record.timestamp);
+      const sourceId = this.firstString(record.uuid, record.id);
+      version = this.version(record.version) ?? version;
+      workingDirectory = this.firstString(record.cwd) ?? workingDirectory;
+
+      if (record.type === "summary") {
+        const summary = this.firstString(record.summary);
+        if (summary) {
+          events.push({
+            kind: "system",
+            name: "compaction",
+            content: summary,
+            timestamp,
+            source_id: sourceId,
+          });
+        }
+        continue;
+      }
+
+      if (record.type === "system") {
+        model = this.firstString(record.model) ?? model;
+        tools = Array.isArray(record.tools) ? record.tools : tools;
+        const systemContent = this.firstString(record.content);
+        if (systemContent) {
+          events.push({
+            kind: "system",
+            content: systemContent,
+            timestamp,
+            source_id: sourceId,
+          });
+        }
+        continue;
+      }
+
+      const message = this.record(record.message);
+      if (!message) continue;
+      const role = this.firstString(message.role, record.type);
+      const parts = Array.isArray(message.content)
+        ? message.content
+        : typeof message.content === "string"
+          ? [{ type: "text", text: message.content }]
+          : [];
+
+      if (role === "user") {
+        for (const partValue of parts) {
+          const part = this.record(partValue);
+          if (!part) continue;
+          if (part.type === "tool_result") {
+            const normalized = this.textAndAttachments(
+              Array.isArray(part.content)
+                ? part.content
+                : [{ type: "text", text: part.content }],
+            );
+            const callId = this.firstString(part.tool_use_id, part.toolUseId);
+            events.push({
+              kind: "tool_result",
+              call_id: callId,
+              name: callId ? toolNames.get(callId) : undefined,
+              content: normalized.text || undefined,
+              attachments: normalized.attachments.length
+                ? normalized.attachments
+                : undefined,
+              error:
+                typeof part.is_error === "boolean" ? part.is_error : undefined,
+              timestamp,
+              source_id: sourceId,
+            });
+          } else {
+            const normalized = this.textAndAttachments([part]);
+            if (normalized.text || normalized.attachments.length > 0) {
+              events.push({
+                kind: "user",
+                content: normalized.text || undefined,
+                attachments: normalized.attachments.length
+                  ? normalized.attachments
+                  : undefined,
+                timestamp,
+                source_id: sourceId,
+              });
+            }
+          }
+        }
+        continue;
+      }
+
+      if (role !== "assistant") continue;
+      model = this.firstString(message.model) ?? model;
+      finalStopReason =
+        this.firstString(message.stop_reason, message.stopReason) ??
+        finalStopReason;
+      if (this.addClaudeUsage(usage, message.usage)) hasUsage = true;
+
+      for (const partValue of parts) {
+        const part = this.record(partValue);
+        if (!part) continue;
+        if (part.type === "thinking") {
+          const thinking = this.firstString(part.thinking);
+          if (thinking) {
+            events.push({
+              kind: "assistant",
+              channel: "analysis",
+              content: thinking,
+              model: model || undefined,
+              timestamp,
+              source_id: sourceId,
+            });
+          }
+        } else if (part.type === "text") {
+          const text = this.firstString(part.text);
+          if (text) {
+            events.push({
+              kind: "assistant",
+              channel: "final",
+              content: text,
+              model: model || undefined,
+              timestamp,
+              source_id: sourceId,
+            });
+          }
+        } else if (
+          part.type === "tool_use" ||
+          part.type === "server_tool_use"
+        ) {
+          const callId = this.firstString(part.id);
+          const name = this.firstString(part.name);
+          if (callId && name) toolNames.set(callId, name);
+          events.push({
+            kind: "tool_call",
+            call_id: callId,
+            name,
+            arguments: part.input,
+            model: model || undefined,
+            timestamp,
+            source_id: sourceId,
+          });
+        } else if (part.type === "web_search_tool_result") {
+          events.push({
+            kind: "tool_result",
+            call_id: this.firstString(part.tool_use_id),
+            name: "web_search",
+            content:
+              this.contentText(part.content) || this.jsonText(part.content),
+            timestamp,
+            source_id: sourceId,
+          });
+        }
+      }
+    }
+
+    const sequencedEvents = this.sequence(events);
+    const timestamps = records
+      .map((record) => this.timestamp(record.timestamp))
+      .filter((value): value is string => Boolean(value));
+
+    return {
+      schema_version: SCHEMA_VERSION,
+      session_id: sessionId,
+      source: {
+        path: sourcePath,
+        format: "claude",
+        version: version || undefined,
+        sha256: this.sha256(content),
+      },
+      task: {
+        prompt: this.firstEventContent(sequencedEvents, "user"),
+        working_directory: workingDirectory || undefined,
+      },
+      events: sequencedEvents,
+      outcome: { status: this.claudeOutcome(finalStopReason) },
+      usage: hasUsage ? usage : undefined,
+      metadata: {
+        started_at: timestamps[0],
+        finished_at: timestamps.at(-1),
+        agent: "claude",
+        agent_version: version || undefined,
+        model: model || undefined,
+        tools,
+      },
+    };
+  }
+
   normalizeCodex(content: string, sourcePath = ""): NormalizedSession {
     const records = this.parseJsonLines(content, sourcePath || "Codex trace");
     const metadataRecords = records.filter(
@@ -524,6 +738,235 @@ export class Ingest implements I_Ingest {
     };
   }
 
+  normalizeCursor(content: string, sourcePath = ""): NormalizedSession {
+    const records = this.parseJsonLines(content, sourcePath || "Cursor trace");
+    const events: Omit<NormalizedEvent, "sequence">[] = [];
+    let outcome: NormalizedSession["outcome"]["status"] = "truncated";
+
+    records.forEach((record, recordIndex) => {
+      if (record.type === "turn_ended") {
+        const status = this.firstString(record.status);
+        if (status === "success") outcome = "completed";
+        else if (status === "cancelled" || status === "canceled") {
+          outcome = "aborted";
+        } else if (status === "error" || status === "failed") {
+          outcome = "failed";
+        }
+        return;
+      }
+
+      const role = this.firstString(record.role);
+      const message = this.record(record.message);
+      if (!message || (role !== "user" && role !== "assistant")) return;
+      const parts = Array.isArray(message.content) ? message.content : [];
+      const hasToolUse = parts.some(
+        (part) => this.record(part)?.type === "tool_use",
+      );
+
+      parts.forEach((partValue, partIndex) => {
+        const part = this.record(partValue);
+        if (!part) return;
+        if (part.type === "text") {
+          const text = this.firstString(part.text);
+          if (text) {
+            events.push({
+              kind: role,
+              channel:
+                role === "assistant" && !hasToolUse ? "final" : undefined,
+              content: text,
+            });
+          }
+        } else if (role === "assistant" && part.type === "tool_use") {
+          events.push({
+            kind: "tool_call",
+            call_id: `cursor-${recordIndex}-${partIndex}`,
+            name: this.firstString(part.name),
+            arguments: part.input,
+          });
+        }
+      });
+    });
+
+    const sequencedEvents = this.sequence(events);
+    return {
+      schema_version: SCHEMA_VERSION,
+      session_id: this.sessionIdFromPath(sourcePath, content, "cursor"),
+      source: {
+        path: sourcePath,
+        format: "cursor",
+        sha256: this.sha256(content),
+      },
+      task: {
+        prompt: this.firstEventContent(sequencedEvents, "user"),
+      },
+      events: sequencedEvents,
+      outcome: { status: outcome },
+      metadata: { agent: "cursor" },
+    };
+  }
+
+  normalizeOpenCode(content: string, sourcePath = ""): NormalizedSession {
+    const document = this.parseJsonDocument(
+      content,
+      sourcePath || "OpenCode trace",
+    );
+    const info = this.record(document.info);
+    if (!info) throw new Error("OpenCode trace is missing session info");
+    const sessionId =
+      this.firstString(info.id) ??
+      this.sessionIdFromPath(sourcePath, content, "opencode");
+    const messages = Array.isArray(document.messages) ? document.messages : [];
+    const events: Omit<NormalizedEvent, "sequence">[] = [];
+    let model = this.firstString(this.record(info.model)?.id) ?? "";
+    let provider = this.firstString(this.record(info.model)?.providerID) ?? "";
+    let finalFinish = "";
+
+    for (const messageValue of messages) {
+      const message = this.record(messageValue);
+      const messageInfo = this.record(message?.info);
+      if (!message || !messageInfo) continue;
+      const role = this.firstString(messageInfo.role);
+      const timestamp = this.timestamp(this.record(messageInfo.time)?.created);
+      const messageId = this.firstString(messageInfo.id);
+      const parts = Array.isArray(message.parts) ? message.parts : [];
+      const hasToolUse = parts.some(
+        (part) => this.record(part)?.type === "tool",
+      );
+
+      if (role === "assistant") {
+        model = this.firstString(messageInfo.modelID) ?? model;
+        provider = this.firstString(messageInfo.providerID) ?? provider;
+        finalFinish = this.firstString(messageInfo.finish) ?? finalFinish;
+      }
+
+      for (const partValue of parts) {
+        const part = this.record(partValue);
+        if (!part) continue;
+        const sourceId = this.firstString(part.id, messageId);
+        if (part.type === "text" && (role === "user" || role === "assistant")) {
+          const text = this.firstString(part.text);
+          if (text) {
+            events.push({
+              kind: role,
+              channel:
+                role === "assistant" && !hasToolUse ? "final" : undefined,
+              content: text,
+              model: role === "assistant" && model ? model : undefined,
+              timestamp:
+                this.timestamp(this.record(part.time)?.start) ?? timestamp,
+              source_id: sourceId,
+            });
+          }
+        } else if (part.type === "reasoning" && role === "assistant") {
+          const reasoning = this.firstString(part.text);
+          if (reasoning) {
+            events.push({
+              kind: "assistant",
+              channel: "analysis",
+              content: reasoning,
+              model: model || undefined,
+              timestamp:
+                this.timestamp(this.record(part.time)?.start) ?? timestamp,
+              source_id: sourceId,
+            });
+          }
+        } else if (part.type === "tool" && role === "assistant") {
+          const state = this.record(part.state);
+          const time = this.record(state?.time);
+          const callId = this.firstString(part.callID, part.id);
+          const name = this.firstString(part.tool);
+          events.push({
+            kind: "tool_call",
+            call_id: callId,
+            name,
+            arguments: state?.input,
+            model: model || undefined,
+            timestamp: this.timestamp(time?.start) ?? timestamp,
+            source_id: sourceId,
+          });
+          const status = this.firstString(state?.status);
+          if (status === "completed" || status === "error") {
+            const result = state?.output ?? state?.error;
+            events.push({
+              kind: "tool_result",
+              call_id: callId,
+              name,
+              content: this.contentText(result) || this.jsonText(result),
+              error: status === "error",
+              timestamp: this.timestamp(time?.end) ?? timestamp,
+              source_id: sourceId,
+            });
+          }
+        }
+      }
+    }
+
+    const sequencedEvents = this.sequence(events);
+    const time = this.record(info.time);
+    const tokens = this.record(info.tokens);
+    const cache = this.record(tokens?.cache);
+    const inputTokens = this.firstNumber(tokens?.input);
+    const outputTokens = this.firstNumber(tokens?.output);
+    const reasoningTokens = this.firstNumber(tokens?.reasoning);
+    const hasUsage = Boolean(tokens);
+
+    return {
+      schema_version: SCHEMA_VERSION,
+      session_id: sessionId,
+      source: {
+        path: sourcePath,
+        format: "opencode",
+        version: this.version(info.version),
+        sha256: this.sha256(content),
+      },
+      task: {
+        prompt: this.firstEventContent(sequencedEvents, "user"),
+        working_directory: this.firstString(info.directory),
+      },
+      events: sequencedEvents,
+      outcome: { status: this.openCodeOutcome(finalFinish) },
+      usage: hasUsage
+        ? {
+            input_tokens: inputTokens,
+            output_tokens: outputTokens,
+            cached_input_tokens: this.firstNumber(cache?.read),
+            cache_write_input_tokens: this.firstNumber(cache?.write),
+            reasoning_output_tokens: reasoningTokens,
+            total_tokens:
+              (inputTokens ?? 0) + (outputTokens ?? 0) + (reasoningTokens ?? 0),
+            cost: this.firstNumber(info.cost),
+          }
+        : undefined,
+      metadata: {
+        started_at: this.timestamp(time?.created),
+        finished_at: this.timestamp(time?.updated),
+        agent: "opencode",
+        agent_version: this.version(info.version),
+        model: model || undefined,
+        provider: provider || undefined,
+      },
+    };
+  }
+
+  private normalize(
+    agent: IngestAgent,
+    content: string,
+    sourcePath: string,
+  ): NormalizedSession {
+    switch (agent) {
+      case "pi":
+        return this.normalizePi(content, sourcePath);
+      case "claude":
+        return this.normalizeClaude(content, sourcePath);
+      case "codex":
+        return this.normalizeCodex(content, sourcePath);
+      case "cursor":
+        return this.normalizeCursor(content, sourcePath);
+      case "opencode":
+        return this.normalizeOpenCode(content, sourcePath);
+    }
+  }
+
   private async tracePaths(root: string): Promise<string[]> {
     const paths: string[] = [];
     const visit = async (directory: string): Promise<void> => {
@@ -539,7 +982,10 @@ export class Ingest implements I_Ingest {
         entries.map(async (entry) => {
           const path = join(directory, entry.name);
           if (entry.isDirectory()) await visit(path);
-          else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
+          else if (
+            entry.isFile() &&
+            (entry.name.endsWith(".jsonl") || entry.name.endsWith(".json"))
+          ) {
             paths.push(path);
           }
         }),
@@ -556,14 +1002,31 @@ export class Ingest implements I_Ingest {
       const part = parts[index];
       const next = parts[index + 1];
       if (part === "pi" && next === "sessions") return "pi";
+      if (part === "claude" && next === "projects") return "claude";
       if (
         part === "codex" &&
         (next === "sessions" || next === "archived-sessions")
       ) {
         return "codex";
       }
+      if (part === "cursor" && next === "projects") return "cursor";
+      if (part === "opencode" && parts[index + 2]?.endsWith(".json")) {
+        return "opencode";
+      }
     }
     return undefined;
+  }
+
+  private parseJsonDocument(content: string, source: string): JsonRecord {
+    let value: unknown;
+    try {
+      value = JSON.parse(content);
+    } catch {
+      throw new Error(`${source} contains invalid JSON`);
+    }
+    const document = this.record(value);
+    if (!document) throw new Error(`${source} does not contain a JSON object`);
+    return document;
   }
 
   private parseJsonLines(content: string, source: string): JsonRecord[] {
@@ -589,6 +1052,37 @@ export class Ingest implements I_Ingest {
     }
     if (records.length === 0) throw new Error(`${source} is empty`);
     return records;
+  }
+
+  private claudeActiveBranch(records: JsonRecord[]): JsonRecord[] {
+    const entries = records.filter(
+      (record) =>
+        (record.type === "user" ||
+          record.type === "assistant" ||
+          record.type === "system") &&
+        record.isSidechain !== true &&
+        this.firstString(record.uuid, record.id),
+    );
+    const byId = new Map(
+      entries.map((entry) => [
+        this.firstString(entry.uuid, entry.id) as string,
+        entry,
+      ]),
+    );
+    const branch: JsonRecord[] = [];
+    const visited = new Set<string>();
+    let current = entries.at(-1);
+
+    while (current) {
+      const id = this.firstString(current.uuid, current.id);
+      if (!id || visited.has(id)) break;
+      visited.add(id);
+      branch.push(current);
+      const parentId = this.firstString(current.parentUuid, current.parentId);
+      current = parentId ? byId.get(parentId) : undefined;
+    }
+
+    return branch.reverse();
   }
 
   private piActiveBranch(records: JsonRecord[]): JsonRecord[] {
@@ -629,11 +1123,19 @@ export class Ingest implements I_Ingest {
         part.output_text,
       );
       if (text) texts.push(text);
-      if (part.type === "image" && typeof part.data === "string") {
-        attachments.push({
-          mime_type: this.firstString(part.mimeType, part.mime_type),
-          data: part.data,
-        });
+      if (part.type === "image") {
+        const source = this.record(part.source);
+        const data = this.firstString(part.data, source?.data);
+        if (data) {
+          attachments.push({
+            mime_type: this.firstString(
+              part.mimeType,
+              part.mime_type,
+              source?.media_type,
+            ),
+            data,
+          });
+        }
       }
     }
     return { text: texts.join("\n"), attachments };
@@ -686,6 +1188,30 @@ export class Ingest implements I_Ingest {
     };
   }
 
+  private addClaudeUsage(
+    target: {
+      input_tokens: number;
+      output_tokens: number;
+      cached_input_tokens: number;
+      cache_write_input_tokens: number;
+      total_tokens: number;
+    },
+    value: unknown,
+  ): boolean {
+    const usage = this.record(value);
+    if (!usage) return false;
+    const input = this.firstNumber(usage.input_tokens) ?? 0;
+    const output = this.firstNumber(usage.output_tokens) ?? 0;
+    const cacheRead = this.firstNumber(usage.cache_read_input_tokens) ?? 0;
+    const cacheWrite = this.firstNumber(usage.cache_creation_input_tokens) ?? 0;
+    target.input_tokens += input;
+    target.output_tokens += output;
+    target.cached_input_tokens += cacheRead;
+    target.cache_write_input_tokens += cacheWrite;
+    target.total_tokens += input + output + cacheRead + cacheWrite;
+    return true;
+  }
+
   private addPiUsage(
     target: {
       input_tokens: number;
@@ -708,6 +1234,26 @@ export class Ingest implements I_Ingest {
     return true;
   }
 
+  private claudeOutcome(
+    stopReason: string,
+  ): NormalizedSession["outcome"]["status"] {
+    if (stopReason === "end_turn" || stopReason === "stop_sequence") {
+      return "completed";
+    }
+    if (stopReason === "aborted") return "aborted";
+    if (stopReason === "error") return "failed";
+    return "truncated";
+  }
+
+  private openCodeOutcome(
+    finish: string,
+  ): NormalizedSession["outcome"]["status"] {
+    if (finish === "stop" || finish === "end_turn") return "completed";
+    if (finish === "cancelled" || finish === "canceled") return "aborted";
+    if (finish === "error") return "failed";
+    return "truncated";
+  }
+
   private piOutcome(
     stopReason: string,
   ): NormalizedSession["outcome"]["status"] {
@@ -715,6 +1261,19 @@ export class Ingest implements I_Ingest {
     if (stopReason === "aborted") return "aborted";
     if (stopReason === "error") return "failed";
     return "truncated";
+  }
+
+  private sessionIdFromPath(
+    sourcePath: string,
+    content: string,
+    agent: IngestAgent,
+  ): string {
+    if (sourcePath) {
+      const extension = extname(sourcePath);
+      const name = basename(sourcePath, extension);
+      if (name) return name;
+    }
+    return `${agent}-${this.sha256(content).slice(0, 16)}`;
   }
 
   private sequence(

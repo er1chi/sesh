@@ -223,6 +223,159 @@ const codexTrace = jsonl(
   },
 );
 
+const claudeTrace = jsonl(
+  {
+    type: "system",
+    subtype: "init",
+    uuid: "init",
+    parentUuid: null,
+    sessionId: "claude-session",
+    timestamp: "2026-04-28T16:00:00.000Z",
+    cwd: "/work/claude-project",
+    version: "2.1.0",
+    model: "claude-test",
+    tools: ["Read", "Bash"],
+  },
+  {
+    type: "user",
+    uuid: "user",
+    parentUuid: "init",
+    sessionId: "claude-session",
+    timestamp: "2026-04-28T16:00:01.000Z",
+    message: { role: "user", content: "Fix the Claude trace" },
+  },
+  {
+    type: "assistant",
+    uuid: "assistant-tool",
+    parentUuid: "user",
+    sessionId: "claude-session",
+    timestamp: "2026-04-28T16:00:02.000Z",
+    message: {
+      role: "assistant",
+      model: "claude-test",
+      stop_reason: "tool_use",
+      usage: {
+        input_tokens: 20,
+        output_tokens: 5,
+        cache_read_input_tokens: 10,
+        cache_creation_input_tokens: 2,
+      },
+      content: [
+        { type: "thinking", thinking: "Inspect it." },
+        {
+          type: "tool_use",
+          id: "tool-1",
+          name: "Read",
+          input: { file_path: "trace.ts" },
+        },
+      ],
+    },
+  },
+  {
+    type: "user",
+    uuid: "tool-result",
+    parentUuid: "assistant-tool",
+    sessionId: "claude-session",
+    timestamp: "2026-04-28T16:00:03.000Z",
+    message: {
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "tool-1",
+          content: "trace contents",
+        },
+      ],
+    },
+  },
+  {
+    type: "assistant",
+    uuid: "assistant-final",
+    parentUuid: "tool-result",
+    sessionId: "claude-session",
+    timestamp: "2026-04-28T16:00:04.000Z",
+    message: {
+      role: "assistant",
+      model: "claude-test",
+      stop_reason: "end_turn",
+      usage: { input_tokens: 30, output_tokens: 8 },
+      content: [{ type: "text", text: "Fixed." }],
+    },
+  },
+);
+
+const cursorTrace = jsonl(
+  {
+    role: "user",
+    message: {
+      content: [{ type: "text", text: "Fix the Cursor trace" }],
+    },
+  },
+  {
+    role: "assistant",
+    message: {
+      content: [
+        { type: "text", text: "I will inspect it." },
+        { type: "tool_use", name: "Read", input: { path: "trace.ts" } },
+      ],
+    },
+  },
+  { type: "turn_ended", status: "success" },
+);
+
+const openCodeTrace = JSON.stringify({
+  info: {
+    id: "opencode-session",
+    version: "1.15.10",
+    directory: "/work/opencode-project",
+    cost: 0.04,
+    model: { id: "opencode-test", providerID: "openrouter" },
+    tokens: {
+      input: 100,
+      output: 20,
+      reasoning: 5,
+      cache: { read: 40, write: 2 },
+    },
+    time: { created: 1777392000000, updated: 1777392010000 },
+  },
+  messages: [
+    {
+      info: {
+        id: "user-message",
+        role: "user",
+        time: { created: 1777392001000 },
+      },
+      parts: [{ id: "user-part", type: "text", text: "Fix OpenCode" }],
+    },
+    {
+      info: {
+        id: "assistant-message",
+        role: "assistant",
+        modelID: "opencode-test",
+        providerID: "openrouter",
+        finish: "stop",
+        time: { created: 1777392002000, completed: 1777392009000 },
+      },
+      parts: [
+        { id: "reasoning", type: "reasoning", text: "Inspect it." },
+        {
+          id: "tool",
+          type: "tool",
+          tool: "read",
+          callID: "call-1",
+          state: {
+            status: "completed",
+            input: { path: "trace.ts" },
+            output: "trace contents",
+            time: { start: 1777392003000, end: 1777392004000 },
+          },
+        },
+        { id: "answer", type: "text", text: "Fixed." },
+      ],
+    },
+  ],
+});
+
 afterEach(async () => {
   await Promise.all(
     temporaryDirectories
@@ -382,6 +535,115 @@ describe("Ingest", () => {
     });
   });
 
+  test("normalizes Claude branches, tool results, usage, and outcome", () => {
+    const session = new Ingest().normalizeClaude(
+      claudeTrace,
+      "/traces/claude.jsonl",
+    );
+
+    expect(session.session_id).toBe("claude-session");
+    expect(session.task).toEqual({
+      prompt: "Fix the Claude trace",
+      working_directory: "/work/claude-project",
+    });
+    expect(session.events.map((event) => event.kind)).toEqual([
+      "user",
+      "assistant",
+      "tool_call",
+      "tool_result",
+      "assistant",
+    ]);
+    expect(session.events[2]).toMatchObject({
+      call_id: "tool-1",
+      name: "Read",
+      arguments: { file_path: "trace.ts" },
+    });
+    expect(session.outcome.status).toBe("completed");
+    expect(session.usage).toEqual({
+      input_tokens: 50,
+      output_tokens: 13,
+      cached_input_tokens: 10,
+      cache_write_input_tokens: 2,
+      total_tokens: 75,
+    });
+    expect(session.metadata).toMatchObject({
+      agent: "claude",
+      agent_version: "2.1.0",
+      model: "claude-test",
+      tools: ["Read", "Bash"],
+    });
+  });
+
+  test("normalizes Cursor transcript messages and synthesized tool ids", () => {
+    const session = new Ingest().normalizeCursor(
+      cursorTrace,
+      "/traces/cursor-session.jsonl",
+    );
+
+    expect(session.session_id).toBe("cursor-session");
+    expect(session.task.prompt).toBe("Fix the Cursor trace");
+    expect(session.events).toMatchObject([
+      { sequence: 0, kind: "user", content: "Fix the Cursor trace" },
+      { sequence: 1, kind: "assistant", content: "I will inspect it." },
+      {
+        sequence: 2,
+        kind: "tool_call",
+        call_id: "cursor-1-1",
+        name: "Read",
+        arguments: { path: "trace.ts" },
+      },
+    ]);
+    expect(session.outcome.status).toBe("completed");
+    expect(session.metadata.agent).toBe("cursor");
+  });
+
+  test("normalizes OpenCode JSON exports and completed tool states", () => {
+    const session = new Ingest().normalizeOpenCode(
+      openCodeTrace,
+      "/traces/opencode-session.json",
+    );
+
+    expect(session.session_id).toBe("opencode-session");
+    expect(session.task).toEqual({
+      prompt: "Fix OpenCode",
+      working_directory: "/work/opencode-project",
+    });
+    expect(session.events.map((event) => event.kind)).toEqual([
+      "user",
+      "assistant",
+      "tool_call",
+      "tool_result",
+      "assistant",
+    ]);
+    expect(session.events[2]).toMatchObject({
+      call_id: "call-1",
+      name: "read",
+      arguments: { path: "trace.ts" },
+    });
+    expect(session.events[3]).toMatchObject({
+      call_id: "call-1",
+      name: "read",
+      content: "trace contents",
+      error: false,
+    });
+    expect(session.outcome.status).toBe("completed");
+    expect(session.usage).toEqual({
+      input_tokens: 100,
+      output_tokens: 20,
+      cached_input_tokens: 40,
+      cache_write_input_tokens: 2,
+      reasoning_output_tokens: 5,
+      total_tokens: 125,
+      cost: 0.04,
+    });
+    expect(session.metadata).toMatchObject({
+      agent: "opencode",
+      agent_version: "1.15.10",
+      model: "opencode-test",
+      provider: "openrouter",
+    });
+  });
+
   test("writes all supported traces to one JSONL and reports bad files", async () => {
     const root = await temporaryDirectory();
     const piPath = join(root, "local", "pi", "sessions", "pi.jsonl");
@@ -392,24 +654,43 @@ describe("Ingest", () => {
       "archived-sessions",
       "codex.jsonl",
     );
-    const badPath = join(root, "work", "pi", "sessions", "bad.jsonl");
-    const unsupportedPath = join(
+    const claudePath = join(
       root,
       "local",
       "claude",
       "projects",
       "claude.jsonl",
     );
+    const cursorPath = join(
+      root,
+      "local",
+      "cursor",
+      "projects",
+      "project",
+      "agent-transcripts",
+      "cursor-session",
+      "cursor-session.jsonl",
+    );
+    const openCodePath = join(
+      root,
+      "local",
+      "opencode",
+      "project",
+      "opencode-session.json",
+    );
+    const badPath = join(root, "work", "pi", "sessions", "bad.jsonl");
     await Promise.all(
-      [piPath, codexPath, badPath, unsupportedPath].map((path) =>
-        mkdir(join(path, ".."), { recursive: true }),
+      [piPath, claudePath, codexPath, cursorPath, openCodePath, badPath].map(
+        (path) => mkdir(join(path, ".."), { recursive: true }),
       ),
     );
     await Promise.all([
       Bun.write(piPath, piTrace),
+      Bun.write(claudePath, claudeTrace),
       Bun.write(codexPath, codexTrace),
+      Bun.write(cursorPath, cursorTrace),
+      Bun.write(openCodePath, openCodeTrace),
       Bun.write(badPath, "not json\n"),
-      Bun.write(unsupportedPath, "{}\n"),
     ]);
     const outputPath = join(root, "training", "sessions.jsonl");
 
@@ -419,7 +700,7 @@ describe("Ingest", () => {
 
     expect(result).toEqual({
       outputPath,
-      written: 2,
+      written: 5,
       skipped: 1,
       errors: [
         {
@@ -429,7 +710,10 @@ describe("Ingest", () => {
       ],
     });
     expect(sessions.map((session) => session.session_id).sort()).toEqual([
+      "claude-session",
       "codex-session",
+      "cursor-session",
+      "opencode-session",
       "pi-session",
     ]);
   });
