@@ -1,15 +1,11 @@
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { ClaudeTraceAdapter } from "./adapters/claude";
-import { CodexTraceAdapter } from "./adapters/codex";
-import { CursorTraceAdapter } from "./adapters/cursor";
-import { OpenCodeTraceAdapter } from "./adapters/opencode";
-import { PiTraceAdapter } from "./adapters/pi";
+import { traceStoreCoordinator } from "../traces/trace-store-coordinator";
+import { traceAdapterForAgent, traceAdapterForPath } from "./adapters";
 import type { TraceAdapter } from "./adapters/trace-adapter";
 import { NormalizedSessionFinalizer } from "./normalized-session";
 import type {
-  I_Ingest,
   IngestAgent,
   IngestError,
   IngestOptions,
@@ -18,7 +14,6 @@ import type {
 } from "./types";
 
 export type {
-  I_Ingest,
   IngestAgent,
   IngestError,
   IngestOptions,
@@ -31,28 +26,21 @@ export type {
   NormalizedUsage,
 } from "./types";
 
-export class Ingest implements I_Ingest {
+export class Ingest {
   private readonly root: string;
   private readonly outputPath: string;
-  private readonly adapters: Map<IngestAgent, TraceAdapter>;
   private readonly finalizer = new NormalizedSessionFinalizer();
 
   constructor(options: IngestOptions = {}) {
     this.root = options.root ?? join(homedir(), ".sesh");
     this.outputPath = options.outputPath ?? join(this.root, "sessions.jsonl");
-    const adapters: TraceAdapter[] = [
-      new PiTraceAdapter(),
-      new ClaudeTraceAdapter(),
-      new CodexTraceAdapter(),
-      new CursorTraceAdapter(),
-      new OpenCodeTraceAdapter(),
-    ];
-    this.adapters = new Map(
-      adapters.map((adapter) => [adapter.agent, adapter]),
-    );
   }
 
-  async ingest(outputPath = this.outputPath): Promise<IngestResult> {
+  ingest(outputPath = this.outputPath): Promise<IngestResult> {
+    return traceStoreCoordinator.snapshot(() => this.buildCorpus(outputPath));
+  }
+
+  private async buildCorpus(outputPath: string): Promise<IngestResult> {
     const paths = await this.tracePaths(this.root);
     const temporaryPath = `${outputPath}.${process.pid}.${Date.now()}.tmp`;
     const errors: IngestError[] = [];
@@ -65,11 +53,17 @@ export class Ingest implements I_Ingest {
 
     try {
       for (const path of paths) {
-        const adapter = this.adapterForPath(path);
+        const adapter = traceAdapterForPath(path);
         if (!adapter) continue;
 
+        let content: string;
         try {
-          const content = await Bun.file(path).text();
+          content = await Bun.file(path).text();
+        } catch (cause) {
+          throw new Error(`Could not read trace: ${path}`, { cause });
+        }
+
+        try {
           const session = this.normalizeWith(adapter, content, path);
           sink.write(`${JSON.stringify(session)}\n`);
           written++;
@@ -119,9 +113,7 @@ export class Ingest implements I_Ingest {
     content: string,
     sourcePath: string,
   ): NormalizedSession {
-    const adapter = this.adapters.get(agent);
-    if (!adapter) throw new Error(`No trace adapter registered for ${agent}`);
-    return this.normalizeWith(adapter, content, sourcePath);
+    return this.normalizeWith(traceAdapterForAgent(agent), content, sourcePath);
   }
 
   private normalizeWith(
@@ -135,13 +127,6 @@ export class Ingest implements I_Ingest {
       sourcePath,
       adapter.normalize(content, sourcePath),
     );
-  }
-
-  private adapterForPath(path: string): TraceAdapter | undefined {
-    for (const adapter of this.adapters.values()) {
-      if (adapter.matchesPath(path)) return adapter;
-    }
-    return undefined;
   }
 
   private async tracePaths(root: string): Promise<string[]> {

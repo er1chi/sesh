@@ -27,6 +27,7 @@ export class NormalizedSessionFinalizer {
         format: agent,
         ...(draft.sourceVersion ? { version: draft.sourceVersion } : {}),
         sha256: this.sha256(content),
+        raw: content,
       },
       task: {
         ...draft.task,

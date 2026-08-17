@@ -19,12 +19,7 @@ export class PiTraceAdapter extends TraceAdapter {
     const sessionId = this.firstString(header.id);
     if (!sessionId) throw new Error("Pi session record is missing an id");
 
-    const branch = this.activeBranch(allRecords, {
-      idKeys: ["id"],
-      parentKeys: ["parentId"],
-      include: (record) => record.type !== "session",
-    });
-    const records = [header, ...branch];
+    const records = allRecords;
     const events: NormalizedEventDraft[] = [];
     let model = "";
     let provider = "";
@@ -40,6 +35,7 @@ export class PiTraceAdapter extends TraceAdapter {
     let hasUsage = false;
 
     for (const record of records) {
+      const parentId = this.firstString(record.parentId);
       if (record.type === "model_change") {
         model = this.firstString(record.modelId) ?? model;
         provider = this.firstString(record.provider) ?? provider;
@@ -55,6 +51,7 @@ export class PiTraceAdapter extends TraceAdapter {
             content: summary,
             timestamp: this.timestamp(record.timestamp),
             source_id: this.firstString(record.id),
+            parent_id: parentId,
           });
         }
         continue;
@@ -69,6 +66,7 @@ export class PiTraceAdapter extends TraceAdapter {
             content: customContent,
             timestamp: this.timestamp(record.timestamp),
             source_id: this.firstString(record.id),
+            parent_id: parentId,
           });
         }
         continue;
@@ -95,6 +93,7 @@ export class PiTraceAdapter extends TraceAdapter {
               : undefined,
             timestamp,
             source_id: sourceId,
+            parent_id: parentId,
           });
         }
         continue;
@@ -116,6 +115,7 @@ export class PiTraceAdapter extends TraceAdapter {
             typeof message.isError === "boolean" ? message.isError : undefined,
           timestamp,
           source_id: sourceId,
+          parent_id: parentId,
         });
         continue;
       }
@@ -139,6 +139,7 @@ export class PiTraceAdapter extends TraceAdapter {
               model: model || undefined,
               timestamp,
               source_id: sourceId,
+              parent_id: parentId,
             });
           }
         } else if (part.type === "text") {
@@ -151,6 +152,7 @@ export class PiTraceAdapter extends TraceAdapter {
               model: model || undefined,
               timestamp,
               source_id: sourceId,
+              parent_id: parentId,
             });
           }
         } else if (part.type === "toolCall") {
@@ -162,6 +164,7 @@ export class PiTraceAdapter extends TraceAdapter {
             model: model || undefined,
             timestamp,
             source_id: sourceId,
+            parent_id: parentId,
           });
         }
       }

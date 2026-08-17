@@ -42,7 +42,7 @@ describe("session table layout", () => {
 
   test("keeps columns aligned for long search previews", async () => {
     const session = {
-      agent: "pi",
+      agent: "pi" as const,
       color: "#ffffff",
       source: "local",
       age: "1m",

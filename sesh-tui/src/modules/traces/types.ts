@@ -1,18 +1,23 @@
 import type { Host } from "@/types";
 
-export const syncedTraceAgents = [
+export const traceAgents = [
   "pi",
   "claude",
   "codex",
   "cursor",
-  "gemini",
   "opencode",
 ] as const;
 
-export type SyncedTraceAgent = (typeof syncedTraceAgents)[number];
+export type TraceAgent = (typeof traceAgents)[number];
+
+const traceAgentSet = new Set<string>(traceAgents);
+
+export function isTraceAgent(value: string): value is TraceAgent {
+  return traceAgentSet.has(value);
+}
 
 export interface TraceLocation {
-  agent: SyncedTraceAgent;
+  agent: TraceAgent;
   name: string;
 }
 
@@ -50,13 +55,11 @@ export const traceLocations: FileTraceLocation[] = [
     agent: "cursor",
     name: "projects",
     source: ".cursor/projects",
-    includes: ["*/", "*/agent-transcripts/*.jsonl"],
-  },
-  {
-    agent: "gemini",
-    name: "tmp",
-    source: ".gemini/tmp",
-    includes: ["*/", "*/chats/*.json"],
+    includes: [
+      "*/",
+      "*/agent-transcripts/*.jsonl",
+      "*/agent-transcripts/*/*.jsonl",
+    ],
   },
 ];
 

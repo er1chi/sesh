@@ -1,7 +1,9 @@
+import type { TraceAgent } from "../traces/types";
+
 export const SCHEMA_VERSION = "sesh.session.v1" as const;
 
 export type JsonRecord = Record<string, unknown>;
-export type IngestAgent = "pi" | "claude" | "codex" | "cursor" | "opencode";
+export type IngestAgent = TraceAgent;
 
 export type NormalizedEventKind =
   | "system"
@@ -20,6 +22,7 @@ export interface NormalizedEvent {
   kind: NormalizedEventKind;
   timestamp?: string;
   source_id?: string;
+  parent_id?: string;
   content?: string;
   channel?: "analysis" | "final";
   model?: string;
@@ -58,6 +61,7 @@ export interface NormalizedSession {
     format: IngestAgent;
     version?: string;
     sha256: string;
+    raw: string;
   };
   task: {
     prompt: string;
@@ -108,13 +112,4 @@ export interface IngestResult {
 export interface IngestOptions {
   root?: string;
   outputPath?: string;
-}
-
-export interface I_Ingest {
-  ingest(outputPath?: string): Promise<IngestResult>;
-  normalizePi(content: string, sourcePath?: string): NormalizedSession;
-  normalizeClaude(content: string, sourcePath?: string): NormalizedSession;
-  normalizeCodex(content: string, sourcePath?: string): NormalizedSession;
-  normalizeCursor(content: string, sourcePath?: string): NormalizedSession;
-  normalizeOpenCode(content: string, sourcePath?: string): NormalizedSession;
 }

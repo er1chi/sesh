@@ -13,15 +13,20 @@ afterEach(async () => {
   }
 });
 
-describe("SessionIndex OpenCode traces", () => {
-  test("indexes exports but not the update checkpoint", async () => {
+describe("SessionIndex trace catalog", () => {
+  test("indexes supported exports but not checkpoints or unsupported agents", async () => {
     temporaryRoot = await mkdtemp(join(tmpdir(), "sesh-session-index-"));
     const openCodeRoot = join(temporaryRoot, "local", "opencode");
     const sessionRoot = join(openCodeRoot, "--Users--alice--work");
-    await mkdir(sessionRoot, { recursive: true });
+    const geminiRoot = join(temporaryRoot, "local", "gemini", "tmp");
+    await Promise.all([
+      mkdir(sessionRoot, { recursive: true }),
+      mkdir(geminiRoot, { recursive: true }),
+    ]);
     await Promise.all([
       Bun.write(join(openCodeRoot, "updatedat.json"), '{"updated":200}'),
       Bun.write(join(sessionRoot, "ses_one.json"), '{"messages":[]}'),
+      Bun.write(join(geminiRoot, "unsupported.json"), '{"messages":[]}'),
     ]);
     const index = await SessionIndex.create({
       root: temporaryRoot,

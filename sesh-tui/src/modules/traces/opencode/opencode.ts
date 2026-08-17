@@ -61,11 +61,7 @@ export interface OpencodeSyncResult {
   total: number;
 }
 
-export interface IOpencodeSync {
-  sync(): Promise<OpencodeSyncResult>;
-}
-
-export class OpencodeSync implements IOpencodeSync {
+export class OpencodeSync {
   private readonly hostRoot: string;
   private readonly client: IOpencode;
   private readonly syncRoot: string;

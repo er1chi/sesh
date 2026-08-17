@@ -1,4 +1,5 @@
 import { basename, extname, normalize, sep } from "node:path";
+import { inspectTraceContent, type TraceInspection } from "../trace-inspection";
 import type {
   IngestAgent,
   JsonRecord,
@@ -10,6 +11,10 @@ export abstract class TraceAdapter {
   abstract readonly agent: IngestAgent;
   abstract matchesPath(path: string): boolean;
   abstract normalize(content: string, sourcePath: string): NormalizationDraft;
+
+  inspect(content: string, completeJsonDocument = false): TraceInspection {
+    return inspectTraceContent(content, completeJsonDocument);
+  }
 
   protected parseJsonDocument(content: string, source: string): JsonRecord {
     let value: unknown;
@@ -46,40 +51,6 @@ export abstract class TraceAdapter {
     }
     if (records.length === 0) throw new Error(`${source} is empty`);
     return records;
-  }
-
-  protected activeBranch(
-    records: JsonRecord[],
-    options: {
-      idKeys: string[];
-      parentKeys: string[];
-      include: (record: JsonRecord) => boolean;
-    },
-  ): JsonRecord[] {
-    const idFor = (record: JsonRecord) =>
-      this.firstString(...options.idKeys.map((key) => record[key]));
-    const entries = records.filter(
-      (record) => options.include(record) && idFor(record),
-    );
-    const byId = new Map(
-      entries.map((entry) => [idFor(entry) as string, entry]),
-    );
-    const branch: JsonRecord[] = [];
-    const visited = new Set<string>();
-    let current = entries.at(-1);
-
-    while (current) {
-      const id = idFor(current);
-      if (!id || visited.has(id)) break;
-      visited.add(id);
-      branch.push(current);
-      const parentId = this.firstString(
-        ...options.parentKeys.map((key) => current?.[key]),
-      );
-      current = parentId ? byId.get(parentId) : undefined;
-    }
-
-    return branch.reverse();
   }
 
   protected textAndAttachments(values: unknown[]): {

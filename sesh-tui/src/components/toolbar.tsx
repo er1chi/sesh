@@ -55,9 +55,13 @@ export function Toolbar(props: ToolbarProps) {
       {
         name: "toolbar.activate",
         run: () => {
-          if (selectedIndex() === 1 && !traceSync.isSyncing()) {
+          if (
+            selectedIndex() === 1 &&
+            !traceSync.isSyncing() &&
+            !isDownloading()
+          ) {
             void traceSync.syncConnectedHosts();
-          } else if (selectedIndex() === 2) {
+          } else if (selectedIndex() === 2 && !traceSync.isSyncing()) {
             downloadAll();
           }
         },
@@ -95,14 +99,22 @@ export function Toolbar(props: ToolbarProps) {
           label={
             traceSync.isSyncing()
               ? "… syncing traces"
-              : Object.keys(traceSync.errors()).length > 0
-                ? "⚠ retry trace sync"
-                : "↻ ingest all hosts"
+              : isDownloading()
+                ? "… waiting for download"
+                : Object.keys(traceSync.errors()).length > 0
+                  ? "⚠ retry trace sync"
+                  : "↻ ingest all hosts"
           }
         />
         <Button
           focused={props.active && selectedIndex() === 2}
-          label={isDownloading() ? "… downloading" : "↓ download all"}
+          label={
+            isDownloading()
+              ? "… downloading"
+              : traceSync.isSyncing()
+                ? "… waiting for sync"
+                : "↓ download all"
+          }
         />
         <Button
           focused={props.active && selectedIndex() === 3}

@@ -1,3 +1,5 @@
+import type { TraceAgent } from "@/modules/traces/types";
+
 export const APP_NAME = "sesh";
 export const APP_HEIGHT = 30;
 
@@ -43,7 +45,7 @@ export interface SessionSearchMatch {
 }
 
 export interface Session {
-  agent: string;
+  agent: TraceAgent;
   color: string;
   title: string;
   source: string;

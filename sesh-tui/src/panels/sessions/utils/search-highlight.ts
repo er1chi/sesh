@@ -1,5 +1,3 @@
-import { messageTextsFromTraceContent } from "./session-title";
-
 const ELLIPSIS = "…";
 const DEFAULT_MAX_CONTENT_BYTES = 160;
 const DEFAULT_CONTEXT_BEFORE_BYTES = 24;
@@ -110,11 +108,12 @@ function rangesForMessage(
 }
 
 export function createMessageSearchPreview(
+  messages: readonly string[],
   rawContent: string,
   rawRanges: readonly (readonly [number, number])[],
   options: SearchPreviewOptions = {},
 ): SearchPreview | undefined {
-  for (const message of messageTextsFromTraceContent(rawContent, true)) {
+  for (const message of messages) {
     const displayMessage = message.replace(/\s+/g, " ").trim();
     const messageRanges =
       rangesForLiteralQuery(displayMessage, options.query) ??

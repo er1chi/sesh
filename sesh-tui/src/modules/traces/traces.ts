@@ -11,46 +11,39 @@ import {
   type TraceSyncResult,
 } from "./types";
 import { OpencodeSync } from "./opencode/opencode";
-import {
-  connectSshCommandClient,
-  type SshCommandClient,
-} from "./ssh2-command-client";
+import { traceStoreCoordinator } from "./trace-store-coordinator";
 import { commandError, runCommand, sshOptions, withAskpass } from "./utils";
-
-export type SshCommandClientFactory = (
-  host: Host,
-  passphrase?: string,
-) => Promise<SshCommandClient>;
 
 export interface TracesOptions {
   home?: string;
   mirrorRoot?: string;
   runner?: CommandRunner;
-  sshCommandClientFactory?: SshCommandClientFactory;
 }
 
-export interface ITraces {
-  syncHost(host: Host, options?: TraceSyncOptions): Promise<TraceSyncResult>;
-}
-
-export class Traces implements ITraces {
+export class Traces {
   private readonly home: string;
   private readonly mirrorRoot: string;
   private readonly runner: CommandRunner;
-  private readonly sshCommandClientFactory: SshCommandClientFactory;
 
   constructor(options: TracesOptions = {}) {
     this.home = options.home ?? homedir();
     this.mirrorRoot =
       options.mirrorRoot ?? join(options.home ?? homedir(), ".sesh");
     this.runner = options.runner ?? runCommand;
-    this.sshCommandClientFactory =
-      options.sshCommandClientFactory ?? connectSshCommandClient;
   }
 
-  async syncHost(
+  syncHost(
     host: Host,
     options: TraceSyncOptions = {},
+  ): Promise<TraceSyncResult> {
+    return traceStoreCoordinator.mutate(() =>
+      this.syncHostUnlocked(host, options),
+    );
+  }
+
+  private async syncHostUnlocked(
+    host: Host,
+    options: TraceSyncOptions,
   ): Promise<TraceSyncResult> {
     const destination = join(this.mirrorRoot, this.hostDirectory(host));
     await mkdir(destination, { recursive: true });
@@ -102,31 +95,44 @@ export class Traces implements ITraces {
         syncedLocations.push(location);
       }
 
-      const sshCommandClient =
-        host.kind === "ssh"
-          ? await this.sshCommandClientFactory(host, options.passphrase)
-          : undefined;
-      try {
-        const openCodeResult = await new OpencodeSync({
-          hostRoot: destination,
-          client: new Opencode((command) =>
-            sshCommandClient
-              ? sshCommandClient.run(command)
-              : this.runner(command, environment),
-          ),
-        }).sync();
-        if (
-          openCodeResult.status === "synced" ||
-          openCodeResult.status === "unchanged"
-        ) {
-          syncedLocations.push({ agent: "opencode", name: "sessions" });
-        }
-      } finally {
-        await sshCommandClient?.close();
+      const openCodeResult = await new OpencodeSync({
+        hostRoot: destination,
+        client: new Opencode(
+          this.opencodeRunner(host, environment, Boolean(options.passphrase)),
+        ),
+      }).sync();
+      if (
+        openCodeResult.status === "synced" ||
+        openCodeResult.status === "unchanged"
+      ) {
+        syncedLocations.push({ agent: "opencode", name: "sessions" });
       }
 
       return { host, destination, syncedLocations };
     });
+  }
+
+  private opencodeRunner(
+    host: Host,
+    environment: Record<string, string>,
+    hasPassphrase: boolean,
+  ): CommandRunner {
+    if (host.kind === "local") {
+      return (command) => this.runner(command, environment);
+    }
+
+    return (command) =>
+      this.runner(
+        [
+          "ssh",
+          ...sshOptions(hasPassphrase),
+          host.name,
+          `exec "$SHELL" -lic ${this.shellQuote(
+            command.map((part) => this.shellQuote(part)).join(" "),
+          )}`,
+        ],
+        environment,
+      );
   }
 
   private hostDirectory(host: Host): string {

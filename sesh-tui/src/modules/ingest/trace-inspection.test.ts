@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { metadataFromTracePrefix, titleFromTracePrefix } from "./session-title";
+import { inspectTraceContent } from "./trace-inspection";
+
+const titleFromTracePrefix = (content: string, complete = false) =>
+  inspectTraceContent(content, complete).title;
+const metadataFromTracePrefix = (content: string, complete = false) =>
+  inspectTraceContent(content, complete);
 
 describe("titleFromTracePrefix", () => {
   test("uses the first user message in JSONL traces", () => {
@@ -55,6 +60,11 @@ describe("titleFromTracePrefix", () => {
     expect(metadataFromTracePrefix(content)).toEqual({
       title: "Investigate the flaky test",
       workingDirectory: "/Users/c1re/Developer/projects/sesh",
+      messages: [
+        "Injected context",
+        "Investigate the flaky test",
+        "A later follow-up",
+      ],
     });
   });
 
@@ -87,6 +97,7 @@ describe("titleFromTracePrefix", () => {
     expect(metadataFromTracePrefix(content, true)).toEqual({
       title: "Add OpenCode syncing",
       workingDirectory: "/Users/alice/work",
+      messages: ["How can I help?", "Add OpenCode syncing"],
     });
   });
 });

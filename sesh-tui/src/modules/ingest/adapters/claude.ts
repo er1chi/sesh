@@ -20,21 +20,7 @@ export class ClaudeTraceAdapter extends TraceAdapter {
       allRecords
         .map((record) => this.firstString(record.sessionId, record.session_id))
         .find(Boolean) ?? this.sessionIdFromPath(sourcePath, content);
-    const branch = this.activeBranch(allRecords, {
-      idKeys: ["uuid", "id"],
-      parentKeys: ["parentUuid", "parentId"],
-      include: (record) =>
-        (record.type === "user" ||
-          record.type === "assistant" ||
-          record.type === "system") &&
-        record.isSidechain !== true,
-    });
-    const records = [
-      ...allRecords.filter((record) => record.type === "summary"),
-      ...(branch.length > 0 ? branch : allRecords).filter(
-        (record) => record.type !== "summary",
-      ),
-    ];
+    const records = allRecords;
     const events: NormalizedEventDraft[] = [];
     let model = "";
     let version = "";
@@ -54,6 +40,9 @@ export class ClaudeTraceAdapter extends TraceAdapter {
     for (const record of records) {
       const timestamp = this.timestamp(record.timestamp);
       const sourceId = this.firstString(record.uuid, record.id);
+      const parentId = this.firstString(record.parentUuid, record.parentId);
+      const branchExtras =
+        record.isSidechain === true ? { sidechain: true } : undefined;
       version = this.version(record.version) ?? version;
       workingDirectory = this.firstString(record.cwd) ?? workingDirectory;
 
@@ -66,6 +55,8 @@ export class ClaudeTraceAdapter extends TraceAdapter {
             content: summary,
             timestamp,
             source_id: sourceId,
+            parent_id: parentId,
+            extras: branchExtras,
           });
         }
         continue;
@@ -81,6 +72,8 @@ export class ClaudeTraceAdapter extends TraceAdapter {
             content: systemContent,
             timestamp,
             source_id: sourceId,
+            parent_id: parentId,
+            extras: branchExtras,
           });
         }
         continue;
@@ -118,6 +111,8 @@ export class ClaudeTraceAdapter extends TraceAdapter {
                 typeof part.is_error === "boolean" ? part.is_error : undefined,
               timestamp,
               source_id: sourceId,
+              parent_id: parentId,
+              extras: branchExtras,
             });
           } else {
             const normalized = this.textAndAttachments([part]);
@@ -130,6 +125,8 @@ export class ClaudeTraceAdapter extends TraceAdapter {
                   : undefined,
                 timestamp,
                 source_id: sourceId,
+                parent_id: parentId,
+                extras: branchExtras,
               });
             }
           }
@@ -157,6 +154,8 @@ export class ClaudeTraceAdapter extends TraceAdapter {
               model: model || undefined,
               timestamp,
               source_id: sourceId,
+              parent_id: parentId,
+              extras: branchExtras,
             });
           }
         } else if (part.type === "text") {
@@ -169,6 +168,8 @@ export class ClaudeTraceAdapter extends TraceAdapter {
               model: model || undefined,
               timestamp,
               source_id: sourceId,
+              parent_id: parentId,
+              extras: branchExtras,
             });
           }
         } else if (
@@ -186,6 +187,8 @@ export class ClaudeTraceAdapter extends TraceAdapter {
             model: model || undefined,
             timestamp,
             source_id: sourceId,
+            parent_id: parentId,
+            extras: branchExtras,
           });
         } else if (part.type === "web_search_tool_result") {
           events.push({
@@ -196,6 +199,8 @@ export class ClaudeTraceAdapter extends TraceAdapter {
               this.contentText(part.content) || this.jsonText(part.content),
             timestamp,
             source_id: sourceId,
+            parent_id: parentId,
+            extras: branchExtras,
           });
         }
       }

@@ -1,3 +1,4 @@
+import { inspectTrace } from "@/modules/ingest/adapters";
 import { useHosts } from "@/panels/hosts/context/hosts";
 import { useTraceSync } from "@/shared/context/trace-sync";
 import type { Session } from "@/types";
@@ -20,7 +21,6 @@ import {
   discoverAvailableAgents,
   hostDirectoryFromRelativePath,
 } from "../utils/available-agents";
-import { metadataFromTracePrefix } from "../utils/session-title";
 
 const MAX_TITLE_PREFIX_SIZE = 512 * 1024;
 
@@ -126,7 +126,8 @@ export function SessionsProvider(props: ParentProps) {
       const file = Bun.file(join(mirrorRoot, session.relativePath));
       const size = Math.min(file.size, MAX_TITLE_PREFIX_SIZE);
       const content = await file.slice(0, size).text();
-      const extracted = metadataFromTracePrefix(
+      const extracted = inspectTrace(
+        session.relativePath,
         content,
         session.relativePath.endsWith(".json") && file.size <= size,
       );

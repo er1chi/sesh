@@ -395,6 +395,7 @@ describe("Ingest", () => {
       format: "pi",
     });
     expect(session.source.sha256).toHaveLength(64);
+    expect(session.source.raw).toBe(piTrace);
     expect(session.task).toEqual({
       prompt: "Fix the authentication test",
       working_directory: "/work/pi-project",
@@ -432,7 +433,7 @@ describe("Ingest", () => {
     });
   });
 
-  test("uses only the active Pi branch", () => {
+  test("preserves every Pi branch and its parent relationships", () => {
     const trace = jsonl(
       {
         type: "session",
@@ -481,10 +482,33 @@ describe("Ingest", () => {
 
     const session = new Ingest().normalizePi(trace);
 
-    expect(session.events.map((event) => event.content)).toEqual([
-      "Original prompt",
-      "Try another approach",
-      "Current response",
+    expect(
+      session.events.map(({ content, source_id, parent_id }) => ({
+        content,
+        source_id,
+        parent_id,
+      })),
+    ).toEqual([
+      {
+        content: "Original prompt",
+        source_id: "user",
+        parent_id: undefined,
+      },
+      {
+        content: "Abandoned response",
+        source_id: "abandoned",
+        parent_id: "user",
+      },
+      {
+        content: "Try another approach",
+        source_id: "branch-user",
+        parent_id: "user",
+      },
+      {
+        content: "Current response",
+        source_id: "current",
+        parent_id: "branch-user",
+      },
     ]);
   });
 
@@ -572,6 +596,54 @@ describe("Ingest", () => {
       model: "claude-test",
       tools: ["Read", "Bash"],
     });
+  });
+
+  test("preserves Claude source order and sidechain relationships", () => {
+    const trace = jsonl(
+      {
+        type: "user",
+        uuid: "user",
+        sessionId: "claude-branched",
+        message: { role: "user", content: "Original prompt" },
+      },
+      {
+        type: "summary",
+        uuid: "summary",
+        parentUuid: "user",
+        summary: "Compacted context",
+      },
+      {
+        type: "assistant",
+        uuid: "sidechain",
+        parentUuid: "user",
+        isSidechain: true,
+        message: {
+          role: "assistant",
+          stop_reason: "end_turn",
+          content: [{ type: "text", text: "Alternative response" }],
+        },
+      },
+    );
+
+    const session = new Ingest().normalizeClaude(trace);
+
+    expect(session.events).toMatchObject([
+      { sequence: 0, source_id: "user", content: "Original prompt" },
+      {
+        sequence: 1,
+        source_id: "summary",
+        parent_id: "user",
+        name: "compaction",
+        content: "Compacted context",
+      },
+      {
+        sequence: 2,
+        source_id: "sidechain",
+        parent_id: "user",
+        content: "Alternative response",
+        extras: { sidechain: true },
+      },
+    ]);
   });
 
   test("normalizes Cursor transcript messages and synthesized tool ids", () => {
@@ -678,11 +750,18 @@ describe("Ingest", () => {
       "project",
       "opencode-session.json",
     );
+    const geminiPath = join(root, "local", "gemini", "tmp", "unsupported.json");
     const badPath = join(root, "work", "pi", "sessions", "bad.jsonl");
     await Promise.all(
-      [piPath, claudePath, codexPath, cursorPath, openCodePath, badPath].map(
-        (path) => mkdir(join(path, ".."), { recursive: true }),
-      ),
+      [
+        piPath,
+        claudePath,
+        codexPath,
+        cursorPath,
+        openCodePath,
+        geminiPath,
+        badPath,
+      ].map((path) => mkdir(join(path, ".."), { recursive: true })),
     );
     await Promise.all([
       Bun.write(piPath, piTrace),
@@ -690,6 +769,7 @@ describe("Ingest", () => {
       Bun.write(codexPath, codexTrace),
       Bun.write(cursorPath, cursorTrace),
       Bun.write(openCodePath, openCodeTrace),
+      Bun.write(geminiPath, '{"messages":[]}'),
       Bun.write(badPath, "not json\n"),
     ]);
     const outputPath = join(root, "training", "sessions.jsonl");

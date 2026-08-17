@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Traces } from "./traces";
 import { runCommand } from "./utils";
-import type { SshCommandClient } from "./ssh2-command-client";
 import type { CommandRunner } from "./types";
 
 const temporaryDirectories: string[] = [];
@@ -24,15 +23,6 @@ afterEach(async () => {
   );
 });
 
-async function unavailableSshCommandClient(): Promise<SshCommandClient> {
-  return {
-    async run() {
-      return { stdout: "", stderr: "not found", exitCode: 127 };
-    },
-    async close() {},
-  };
-}
-
 describe("Traces", () => {
   test("maps remote traces beneath ~/.sesh/<host>", async () => {
     const home = await temporaryDirectory();
@@ -48,11 +38,7 @@ describe("Traces", () => {
       count: "—",
     };
 
-    const result = await new Traces({
-      home,
-      runner,
-      sshCommandClientFactory: unavailableSshCommandClient,
-    }).syncHost(host);
+    const result = await new Traces({ home, runner }).syncHost(host);
 
     expect(result.destination).toBe(join(home, ".sesh", "work"));
   });
@@ -88,6 +74,38 @@ describe("Traces", () => {
     expect(commands[0]).toContain("--include=*.jsonl");
     expect(commands[0]).toContain(`${join(home, ".pi/agent/sessions")}/`);
     expect(commands[0]).toContain(`${join(mirrorRoot, "local/pi/sessions")}/`);
+  });
+
+  test("syncs Cursor transcripts nested beneath session directories", async () => {
+    const home = await temporaryDirectory();
+    const mirrorRoot = join(home, "mirror");
+    const relativeTranscript = join(
+      "example-project",
+      "agent-transcripts",
+      "agent-session-id",
+      "agent-session-id.jsonl",
+    );
+    const source = join(home, ".cursor", "projects", relativeTranscript);
+    await mkdir(join(source, ".."), { recursive: true });
+    await Bun.write(source, "{}\n");
+    const host: Host = {
+      kind: "local",
+      name: "test-machine",
+      detail: "local",
+      count: "—",
+    };
+    const runner: CommandRunner = (command, environment) =>
+      command[0] === "opencode"
+        ? Promise.resolve({ stdout: "", stderr: "not found", exitCode: 127 })
+        : runCommand(command, environment);
+
+    await new Traces({ home, mirrorRoot, runner }).syncHost(host);
+
+    expect(
+      await Bun.file(
+        join(mirrorRoot, "local", "cursor", "projects", relativeTranscript),
+      ).exists(),
+    ).toBe(true);
   });
 
   test("removes a mirrored Claude trace deleted from the source", async () => {
@@ -184,7 +202,7 @@ describe("Traces", () => {
     ).toEqual({ info: session });
   });
 
-  test("syncs remote OpenCode sessions over an ssh2 command client", async () => {
+  test("syncs remote OpenCode sessions through OpenSSH", async () => {
     const home = await temporaryDirectory();
     const mirrorRoot = join(home, "mirror");
     const session = {
@@ -192,27 +210,20 @@ describe("Traces", () => {
       directory: "/home/alice/work",
       updated: 200,
     };
-    const runner: CommandRunner = async () => ({
-      stdout: "",
-      stderr: "",
-      exitCode: 0,
-    });
-    let clientClosed = false;
-    const sshCommandClientFactory = async (): Promise<SshCommandClient> => ({
-      async run(command) {
-        return {
-          stdout:
-            command[1] === "export"
-              ? JSON.stringify({ info: session })
-              : JSON.stringify([session]),
-          stderr: "",
-          exitCode: 0,
-        };
-      },
-      async close() {
-        clientClosed = true;
-      },
-    });
+    const commands: string[][] = [];
+    const runner: CommandRunner = async (command) => {
+      commands.push(command);
+      const remoteCommand = command.at(-1) ?? "";
+      return {
+        stdout: remoteCommand.includes("opencode")
+          ? remoteCommand.includes("export")
+            ? JSON.stringify({ info: session })
+            : JSON.stringify([session])
+          : "",
+        stderr: "",
+        exitCode: 0,
+      };
+    };
     const host: Host = {
       kind: "ssh",
       name: "work",
@@ -220,18 +231,17 @@ describe("Traces", () => {
       count: "—",
     };
 
-    const result = await new Traces({
-      home,
-      mirrorRoot,
-      runner,
-      sshCommandClientFactory,
-    }).syncHost(host);
+    const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
+      host,
+    );
 
     expect(result.syncedLocations).toContainEqual({
       agent: "opencode",
       name: "sessions",
     });
-    expect(clientClosed).toBe(true);
+    expect(commands.every((command) => command[0] === "ssh")).toBe(true);
+    expect(commands[1]).toContain("work");
+    expect(commands[1]?.at(-1)).toContain('exec "$SHELL" -lic');
     expect(
       await Bun.file(
         join(
@@ -271,13 +281,16 @@ describe("Traces", () => {
       home,
       mirrorRoot: join(home, "mirror"),
       runner,
-      sshCommandClientFactory: unavailableSshCommandClient,
     }).syncHost(host);
 
     expect(result.syncedLocations.map((location) => location.agent)).toEqual([
       "claude",
     ]);
-    expect(commands.map((command) => command[0])).toEqual(["ssh", "rsync"]);
+    expect(commands.map((command) => command[0])).toEqual([
+      "ssh",
+      "rsync",
+      "ssh",
+    ]);
     expect(commands[1]).toContain("work:~/.claude/projects/");
   });
 });

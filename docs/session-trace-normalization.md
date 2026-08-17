@@ -23,11 +23,11 @@ Treat the consolidated `.jsonl` as a **canonical corpus**, not as the final inpu
 {
   "schema_version": "sesh.session.v1",
   "session_id": "...",
-  "source": {"path": "...", "format": "...", "version": "..."},
+  "source": {"path": "...", "format": "...", "version": "...", "sha256": "...", "raw": "..."},
   "task": {"prompt": "...", "repo": "...", "revision": "..."},
   "events": [
     {"kind": "user", "content": "..."},
-    {"kind": "assistant", "content": "..."},
+    {"kind": "assistant", "content": "...", "source_id": "...", "parent_id": "..."},
     {"kind": "tool_call", "id": "...", "name": "bash", "arguments": {}},
     {"kind": "tool_result", "call_id": "...", "content": "...", "exit_code": 0}
   ],
@@ -60,3 +60,5 @@ Avoid converting everything directly to plain text or one vendor's chat template
 ## Design implication
 
 The first button can safely mean **“build/update the canonical session corpus”**. Training exports should be separate commands or buttons because SFT, preference learning, and RL require materially different examples and filtering policies.
+
+Sesh currently normalizes Pi, Claude, Codex, Cursor, and OpenCode traces. Agent support is defined centrally so synchronization, browsing, inspection, and normalization cannot drift independently.

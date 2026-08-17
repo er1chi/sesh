@@ -102,9 +102,10 @@ function titleFromText(text: string): string | undefined {
   return title.length > 72 ? `${title.slice(0, 69)}…` : title;
 }
 
-export interface SessionTraceMetadata {
+export interface TraceInspection {
   title?: string;
   workingDirectory?: string;
+  messages: string[];
 }
 
 function recordsFromTracePrefix(
@@ -145,16 +146,6 @@ function isConversationMessage(record: JsonRecord): boolean {
   return role === "user" || role === "assistant" || role === "model";
 }
 
-export function messageTextsFromTraceContent(
-  content: string,
-  completeJsonDocument = false,
-): string[] {
-  return recordsFromTracePrefix(content, completeJsonDocument)
-    .filter(isConversationMessage)
-    .map(textFor)
-    .filter((text) => text.length > 0);
-}
-
 function workingDirectoryFromRecords(
   records: JsonRecord[],
 ): string | undefined {
@@ -175,20 +166,17 @@ function workingDirectoryFromRecords(
   return undefined;
 }
 
-export function metadataFromTracePrefix(
+export function inspectTraceContent(
   content: string,
   completeJsonDocument = false,
-): SessionTraceMetadata {
+): TraceInspection {
   const records = recordsFromTracePrefix(content, completeJsonDocument);
   return {
     title: titleFromRecords(records),
     workingDirectory: workingDirectoryFromRecords(records),
+    messages: records
+      .filter(isConversationMessage)
+      .map(textFor)
+      .filter((text) => text.length > 0),
   };
-}
-
-export function titleFromTracePrefix(
-  content: string,
-  completeJsonDocument = false,
-): string | undefined {
-  return metadataFromTracePrefix(content, completeJsonDocument).title;
 }

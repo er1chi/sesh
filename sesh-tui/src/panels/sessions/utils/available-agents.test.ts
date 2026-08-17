@@ -24,6 +24,7 @@ describe("discoverAvailableAgents", () => {
       mkdir(join(hostRoot, "pi"), { recursive: true }),
       mkdir(join(hostRoot, "cursor"), { recursive: true }),
       mkdir(join(hostRoot, "codex"), { recursive: true }),
+      mkdir(join(hostRoot, "gemini"), { recursive: true }),
       mkdir(join(hostRoot, ".rsync-partial"), { recursive: true }),
       Bun.write(join(hostRoot, "not-an-agent"), "file"),
     ]);

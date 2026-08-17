@@ -1,9 +1,24 @@
+import { inspectTraceContent } from "@/modules/ingest/trace-inspection";
 import { describe, expect, test } from "bun:test";
 import {
-  createMessageSearchPreview,
+  createMessageSearchPreview as createPreview,
   createSearchPreview,
+  type SearchPreviewOptions,
   splitSearchHighlight,
 } from "./search-highlight";
+
+function createMessageSearchPreview(
+  content: string,
+  ranges: readonly (readonly [number, number])[],
+  options: SearchPreviewOptions = {},
+) {
+  return createPreview(
+    inspectTraceContent(content, true).messages,
+    content,
+    ranges,
+    options,
+  );
+}
 
 describe("createMessageSearchPreview", () => {
   test("renders only message content from a JSON trace line", () => {

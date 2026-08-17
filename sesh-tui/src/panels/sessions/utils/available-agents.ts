@@ -1,7 +1,6 @@
+import { isTraceAgent, type TraceAgent } from "@/modules/traces/types";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-
-const agentDirectoryName = /^[a-z0-9][a-z0-9._-]*$/i;
 
 export function hostDirectoryFromRelativePath(
   relativePath: string,
@@ -18,16 +17,15 @@ export function hostDirectoryFromRelativePath(
 export async function discoverAvailableAgents(
   mirrorRoot: string,
   hostDirectory: string,
-): Promise<string[]> {
+): Promise<TraceAgent[]> {
   try {
     const entries = await readdir(join(mirrorRoot, hostDirectory), {
       withFileTypes: true,
     });
     return entries
-      .filter(
-        (entry) => entry.isDirectory() && agentDirectoryName.test(entry.name),
-      )
+      .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
+      .filter(isTraceAgent)
       .sort((left, right) => left.localeCompare(right));
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") {

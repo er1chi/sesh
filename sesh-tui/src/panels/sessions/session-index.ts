@@ -1,3 +1,5 @@
+import { inspectTrace, traceAdapterForPath } from "@/modules/ingest/adapters";
+import { isTraceAgent, type TraceAgent } from "@/modules/traces/types";
 import { colors, type Session } from "@/types";
 import { FileFinder, type FileItem, type GrepMatch } from "@ff-labs/fff-bun";
 import { mkdir } from "node:fs/promises";
@@ -8,22 +10,13 @@ import { readFileUpTo, readLineAt } from "./utils/trace-line";
 const FILE_PAGE_SIZE = 10_000;
 const SEARCH_PAGE_SIZE = 2_000;
 const MAX_TRACE_SIZE = 2 * 1024 * 1024 * 1024;
-const supportedAgents = new Set([
-  "pi",
-  "claude",
-  "codex",
-  "cursor",
-  "gemini",
-  "opencode",
-]);
-const agentColors: Record<string, string> = {
+const agentColors = {
   pi: colors.blue,
   claude: colors.purple,
   codex: colors.green,
   cursor: colors.blue,
-  gemini: colors.yellow,
   opencode: colors.blue,
-};
+} satisfies Record<TraceAgent, string>;
 
 interface SessionIndexOptions {
   root: string;
@@ -100,6 +93,7 @@ export class SessionIndex {
         if (!session || matches.has(session.relativePath)) continue;
 
         let preview = createMessageSearchPreview(
+          inspectTrace(item.relativePath, item.lineContent, true).messages,
           item.lineContent,
           item.matchRanges,
           { query: search },
@@ -111,6 +105,7 @@ export class SessionIndex {
               const document = readFileUpTo(path);
               if (document) {
                 preview = createMessageSearchPreview(
+                  inspectTrace(item.relativePath, document, true).messages,
                   document,
                   item.matchRanges,
                   {
@@ -122,9 +117,12 @@ export class SessionIndex {
             } else {
               const line = readLineAt(path, item.byteOffset);
               if (line) {
-                preview = createMessageSearchPreview(line, item.matchRanges, {
-                  query: search,
-                });
+                preview = createMessageSearchPreview(
+                  inspectTrace(item.relativePath, line, true).messages,
+                  line,
+                  item.matchRanges,
+                  { query: search },
+                );
               }
             }
           } catch {
@@ -171,7 +169,7 @@ export class SessionIndex {
     const parts = this.relativeParts(item.relativePath);
     const hostDirectory = parts[0];
     const agent = parts[1];
-    if (!hostDirectory || !agent) return undefined;
+    if (!hostDirectory || !agent || !isTraceAgent(agent)) return undefined;
 
     return {
       agent,
@@ -222,8 +220,7 @@ export class SessionIndex {
     return (
       !parts.includes(".rsync-partial") &&
       !(agent === "opencode" && parts.at(-1) === "updatedat.json") &&
-      agent !== undefined &&
-      supportedAgents.has(agent) &&
+      traceAdapterForPath(relativePath) !== undefined &&
       (/\.jsonl(?:\..*)?$/.test(relativePath) || relativePath.endsWith(".json"))
     );
   }
