@@ -1,13 +1,15 @@
-import { useActiveFocus } from "@/hooks/use-active-focus";
 import { Button } from "@/components/button";
+import { useActiveFocus } from "@/hooks/use-active-focus";
+import { Ingest } from "@/modules/ingest/ingest";
 import { useTraceSync } from "@/shared/context/trace-sync";
 import { colors } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
+import { toast } from "@tuiparts/toast/solid";
 import { createSignal } from "solid-js";
 
-const CONTROL_COUNT = 4;
+const CONTROL_COUNT = 5;
 
 interface ToolbarProps {
   active: boolean;
@@ -15,11 +17,34 @@ interface ToolbarProps {
 
 export function Toolbar(props: ToolbarProps) {
   const traceSync = useTraceSync();
+  const ingest = new Ingest();
   const [wrapper, setWrapper] = createSignal<BoxRenderable>();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
+  const [isDownloading, setIsDownloading] = createSignal(false);
 
   const moveSelection = (direction: NavigationDirection) => {
     setSelectedIndex((index) => wrapIndex(index + direction, CONTROL_COUNT));
+  };
+
+  const downloadAll = () => {
+    if (isDownloading()) return;
+
+    setIsDownloading(true);
+    const operation = ingest.ingest().finally(() => setIsDownloading(false));
+    toast.promise(operation, {
+      loading: "Normalizing all sessions...",
+      success: (result) => ({
+        message: "Download complete",
+        description: `Wrote ${result.written} sessions to ${result.outputPath}${
+          result.skipped > 0 ? `; skipped ${result.skipped}` : ""
+        }.`,
+      }),
+      error: {
+        message: "Download failed",
+        description: "Could not normalize the mirrored sessions.",
+      },
+    });
+    void operation.catch(() => {});
   };
 
   useBindings(() => ({
@@ -32,6 +57,8 @@ export function Toolbar(props: ToolbarProps) {
         run: () => {
           if (selectedIndex() === 1 && !traceSync.isSyncing()) {
             void traceSync.syncConnectedHosts();
+          } else if (selectedIndex() === 2) {
+            downloadAll();
           }
         },
       },
@@ -75,6 +102,10 @@ export function Toolbar(props: ToolbarProps) {
         />
         <Button
           focused={props.active && selectedIndex() === 2}
+          label={isDownloading() ? "… downloading" : "↓ download all"}
+        />
+        <Button
+          focused={props.active && selectedIndex() === 3}
           label="↑ upload"
           color={colors.purple}
         />
@@ -82,7 +113,7 @@ export function Toolbar(props: ToolbarProps) {
       <box flexDirection="row" gap={1}>
         <text fg={colors.dim}>destination</text>
         <Button
-          focused={props.active && selectedIndex() === 3}
+          focused={props.active && selectedIndex() === 4}
           label="Hugging Face  ▾"
           color={colors.yellow}
         />
