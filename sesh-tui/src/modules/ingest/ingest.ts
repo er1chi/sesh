@@ -6,6 +6,7 @@ import { traceAdapterForAgent, traceAdapterForPath } from "./adapters";
 import type { TraceAdapter } from "./adapters/trace-adapter";
 import { NormalizedSessionFinalizer } from "./normalized-session";
 import type {
+  I_Ingest,
   IngestAgent,
   IngestError,
   IngestOptions,
@@ -14,6 +15,7 @@ import type {
 } from "./types";
 
 export type {
+  I_Ingest,
   IngestAgent,
   IngestError,
   IngestOptions,
@@ -26,7 +28,7 @@ export type {
   NormalizedUsage,
 } from "./types";
 
-export class Ingest {
+export class Ingest implements I_Ingest {
   private readonly root: string;
   private readonly outputPath: string;
   private readonly finalizer = new NormalizedSessionFinalizer();

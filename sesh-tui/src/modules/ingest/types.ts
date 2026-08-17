@@ -113,3 +113,12 @@ export interface IngestOptions {
   root?: string;
   outputPath?: string;
 }
+
+export interface I_Ingest {
+  ingest(outputPath?: string): Promise<IngestResult>;
+  normalizePi(content: string, sourcePath?: string): NormalizedSession;
+  normalizeClaude(content: string, sourcePath?: string): NormalizedSession;
+  normalizeCodex(content: string, sourcePath?: string): NormalizedSession;
+  normalizeCursor(content: string, sourcePath?: string): NormalizedSession;
+  normalizeOpenCode(content: string, sourcePath?: string): NormalizedSession;
+}

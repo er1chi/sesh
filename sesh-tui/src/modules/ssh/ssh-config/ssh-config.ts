@@ -32,7 +32,14 @@ interface HostBlock {
   end: number;
 }
 
-export class SshConfig {
+export interface ISshConfig {
+  create(host: Host): Promise<void>;
+  update(hostName: string, host: Host): Promise<void>;
+  delete(hostName: string): Promise<void>;
+  parseConfig(): Promise<Host[]>;
+}
+
+export class SshConfig implements ISshConfig {
   private readonly configPath: string;
   private mutationQueue: Promise<void> = Promise.resolve();
 

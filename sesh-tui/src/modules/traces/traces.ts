@@ -20,7 +20,11 @@ export interface TracesOptions {
   runner?: CommandRunner;
 }
 
-export class Traces {
+export interface ITraces {
+  syncHost(host: Host, options?: TraceSyncOptions): Promise<TraceSyncResult>;
+}
+
+export class Traces implements ITraces {
   private readonly home: string;
   private readonly mirrorRoot: string;
   private readonly runner: CommandRunner;
