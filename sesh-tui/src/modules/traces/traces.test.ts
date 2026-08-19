@@ -9,6 +9,14 @@ import type { CommandRunner } from "./types";
 
 const temporaryDirectories: string[] = [];
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 async function temporaryDirectory(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "sesh-traces-test-"));
   temporaryDirectories.push(directory);
@@ -74,6 +82,90 @@ describe("Traces", () => {
     expect(commands[0]).toContain("--include=*.jsonl");
     expect(commands[0]).toContain(`${join(home, ".pi/agent/sessions")}/`);
     expect(commands[0]).toContain(`${join(mirrorRoot, "local/pi/sessions")}/`);
+  });
+
+  test("syncs available trace locations concurrently", async () => {
+    const home = await temporaryDirectory();
+    const mirrorRoot = join(home, "mirror");
+    await Promise.all([
+      mkdir(join(home, ".pi", "agent", "sessions"), { recursive: true }),
+      mkdir(join(home, ".claude", "projects"), { recursive: true }),
+    ]);
+    const bothStarted = deferred();
+    const release = deferred();
+    let started = 0;
+    const runner: CommandRunner = async (command) => {
+      if (command[0] === "rsync") {
+        started++;
+        if (started === 2) bothStarted.resolve();
+        await release.promise;
+        return { stdout: "", stderr: "", exitCode: 0 };
+      }
+      return { stdout: "", stderr: "not found", exitCode: 127 };
+    };
+    const host: Host = {
+      kind: "local",
+      name: "test-machine",
+      detail: "local",
+      count: "—",
+    };
+
+    const sync = new Traces({ home, mirrorRoot, runner }).syncHost(host);
+    const concurrent = await Promise.race([
+      bothStarted.promise.then(() => true),
+      Bun.sleep(50).then(() => false),
+    ]);
+    release.resolve();
+    await sync;
+
+    expect(concurrent).toBe(true);
+  });
+
+  test("waits for every location before reporting a sync failure", async () => {
+    const home = await temporaryDirectory();
+    const mirrorRoot = join(home, "mirror");
+    await Promise.all([
+      mkdir(join(home, ".pi", "agent", "sessions"), { recursive: true }),
+      mkdir(join(home, ".claude", "projects"), { recursive: true }),
+    ]);
+    const bothStarted = deferred();
+    const releaseSecond = deferred();
+    let started = 0;
+    const runner: CommandRunner = async (command) => {
+      if (command[0] !== "rsync") {
+        return { stdout: "", stderr: "not found", exitCode: 127 };
+      }
+
+      started++;
+      if (started === 2) bothStarted.resolve();
+      if (command.at(-2)?.includes(".pi/agent/sessions")) {
+        return { stdout: "", stderr: "pi failed", exitCode: 1 };
+      }
+      await releaseSecond.promise;
+      return { stdout: "", stderr: "", exitCode: 0 };
+    };
+    const host: Host = {
+      kind: "local",
+      name: "test-machine",
+      detail: "local",
+      count: "—",
+    };
+
+    const outcome = new Traces({ home, mirrorRoot, runner })
+      .syncHost(host)
+      .then(
+        () => "fulfilled" as const,
+        () => "rejected" as const,
+      );
+    await bothStarted.promise;
+    const settledEarly = await Promise.race([
+      outcome.then(() => true),
+      Bun.sleep(20).then(() => false),
+    ]);
+    releaseSecond.resolve();
+
+    expect(settledEarly).toBe(false);
+    expect(await outcome).toBe("rejected");
   });
 
   test("syncs Cursor transcripts nested beneath session directories", async () => {

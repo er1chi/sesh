@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   traceLocations,
   type CommandRunner,
+  type FileTraceLocation,
   type TraceLocation,
   type TraceSyncOptions,
   type TraceSyncResult,
@@ -64,46 +65,31 @@ export class Traces implements ITraces {
                 hasPassphrase,
                 controlPath,
               );
-        const syncedLocations: TraceLocation[] = [];
-
-        for (const location of traceLocations) {
-          const locationDestination = this.destinationFor(host, location);
-          if (!available.has(location.source)) {
-            await rm(locationDestination, { recursive: true, force: true });
-            continue;
-          }
-
-          await mkdir(locationDestination, { recursive: true });
-          const source =
-            host.kind === "local"
-              ? `${join(this.home, location.source)}/`
-              : `${host.name}:~/${location.source}/`;
-          const command = [
-            "rsync",
-            "-a",
-            "--delete",
-            "--delete-excluded",
-            "--partial-dir=.rsync-partial",
-            "--delay-updates",
-            ...location.includes.map((pattern) => `--include=${pattern}`),
-            "--exclude=*",
-          ];
-          if (host.kind === "ssh") {
-            command.push(
-              "--compress",
-              "-e",
-              this.shellCommand([
-                "ssh",
-                ...sshOptions(hasPassphrase, controlPath),
-              ]),
-            );
-          }
-          command.push(source, `${locationDestination}/`);
-
-          const result = await this.runner(command, environment);
-          if (result.exitCode !== 0) throw commandError(command, result);
-          syncedLocations.push(location);
+        const locationResults = await Promise.allSettled(
+          traceLocations.map((location) =>
+            this.syncLocation(
+              host,
+              location,
+              available,
+              environment,
+              hasPassphrase,
+              controlPath,
+            ),
+          ),
+        );
+        const failures = locationResults.flatMap((result) =>
+          result.status === "rejected" ? [result.reason] : [],
+        );
+        if (failures.length === 1) throw failures[0];
+        if (failures.length > 1) {
+          throw new AggregateError(
+            failures,
+            `Failed to synchronize ${failures.length} trace locations`,
+          );
         }
+        const syncedLocations = locationResults.flatMap((result) =>
+          result.status === "fulfilled" && result.value ? [result.value] : [],
+        );
 
         const openCodeResult = await new OpencodeSync({
           hostRoot: destination,
@@ -121,6 +107,49 @@ export class Traces implements ITraces {
         return { host, destination, syncedLocations };
       }),
     );
+  }
+
+  private async syncLocation(
+    host: Host,
+    location: FileTraceLocation,
+    available: Set<string>,
+    environment: Record<string, string>,
+    hasPassphrase: boolean,
+    controlPath?: string,
+  ): Promise<TraceLocation | undefined> {
+    const locationDestination = this.destinationFor(host, location);
+    if (!available.has(location.source)) {
+      await rm(locationDestination, { recursive: true, force: true });
+      return undefined;
+    }
+
+    await mkdir(locationDestination, { recursive: true });
+    const source =
+      host.kind === "local"
+        ? `${join(this.home, location.source)}/`
+        : `${host.name}:~/${location.source}/`;
+    const command = [
+      "rsync",
+      "-a",
+      "--delete",
+      "--delete-excluded",
+      "--partial-dir=.rsync-partial",
+      "--delay-updates",
+      ...location.includes.map((pattern) => `--include=${pattern}`),
+      "--exclude=*",
+    ];
+    if (host.kind === "ssh") {
+      command.push(
+        "--compress",
+        "-e",
+        this.shellCommand(["ssh", ...sshOptions(hasPassphrase, controlPath)]),
+      );
+    }
+    command.push(source, `${locationDestination}/`);
+
+    const result = await this.runner(command, environment);
+    if (result.exitCode !== 0) throw commandError(command, result);
+    return location;
   }
 
   private opencodeRunner(
