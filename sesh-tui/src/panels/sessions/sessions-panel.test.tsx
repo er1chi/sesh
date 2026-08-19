@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import type { Session } from "@/types";
 import { testRender } from "@opentui/solid";
 import type { AlertContext, AlertOptions } from "@tuiparts/dialog/solid";
-import { TestRenderFixture } from "./utils/test-render";
+import { TestRenderFixture } from "@tests/utils/test-render";
 
 interface BindingConfig {
   target?: () => { id?: string } | undefined;

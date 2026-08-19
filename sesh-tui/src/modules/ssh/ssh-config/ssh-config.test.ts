@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Host } from "@/types";
-import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { TemporaryDirectories } from "@tests/utils/temporary-directories";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SshConfig } from "./ssh-config";

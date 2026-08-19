@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import type { PromptContext } from "@tuiparts/dialog/solid";
-import { TestRenderFixture } from "../utils/test-render";
+import { TestRenderFixture } from "@tests/utils/test-render";
 import { AgentPickerDialog } from "./agent-picker-dialog";
 
 const renderFixture = new TestRenderFixture();

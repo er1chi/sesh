@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { TemporaryDirectories } from "@tests/utils/temporary-directories";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { Ingest } from "./ingest";

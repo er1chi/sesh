@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { TestRenderFixture } from "../utils/test-render";
+import { TestRenderFixture } from "@tests/utils/test-render";
 import { SessionRow } from "./session-row";
 import { SessionTableHeader } from "./session-table-header";
 

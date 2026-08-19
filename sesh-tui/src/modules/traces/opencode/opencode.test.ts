@@ -4,7 +4,7 @@ import {
   OpencodeUnavailableError,
   type OpencodeSessionSummary,
 } from "@/lib/opencode/opencode";
-import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { TemporaryDirectories } from "@tests/utils/temporary-directories";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { OpencodeSync, type OpencodeSyncResult } from "./opencode";

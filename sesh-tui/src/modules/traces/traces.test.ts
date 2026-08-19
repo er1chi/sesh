@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Host } from "@/types";
-import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { deferred } from "@tests/utils/deferred";
+import { TemporaryDirectories } from "@tests/utils/temporary-directories";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { deferred } from "./test-fixtures";
 import { Traces } from "./traces";
 import type { CommandRunner, TraceSyncResult } from "./types";
 import { runCommand } from "./utils";

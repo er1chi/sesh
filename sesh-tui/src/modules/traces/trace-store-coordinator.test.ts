@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deferred } from "./test-fixtures";
+import { deferred } from "@tests/utils/deferred";
 import { TraceStoreCoordinator } from "./trace-store-coordinator";
 
 async function tick(): Promise<void> {
