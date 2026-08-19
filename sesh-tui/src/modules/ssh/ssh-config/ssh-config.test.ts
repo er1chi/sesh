@@ -1,18 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Host } from "@/types";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SshConfig } from "./ssh-config";
 
-const temporaryDirectories: string[] = [];
+const temporaryDirectories = new TemporaryDirectories("sesh-ssh-config-test-");
 
 async function configFixture(contents?: string): Promise<{
   config: SshConfig;
   path: string;
 }> {
-  const directory = await mkdtemp(join(tmpdir(), "sesh-ssh-config-test-"));
-  temporaryDirectories.push(directory);
+  const directory = await temporaryDirectories.create();
   const path = join(directory, ".ssh", "config");
   if (contents !== undefined) {
     await Bun.write(path, contents);
@@ -34,13 +33,7 @@ function sshHost(overrides: Partial<Host> = {}): Host {
   };
 }
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true }),
-    ),
-  );
-});
+afterEach(() => temporaryDirectories.cleanup());
 
 describe("SshConfig.parseConfig", () => {
   test("returns concrete aliases declared directly in the config", async () => {
@@ -58,26 +51,8 @@ Host personal
 `);
 
     expect(await config.parseConfig()).toEqual([
-      {
-        kind: "ssh",
-        name: "work",
-        detail: "ssh · deploy@ssh.example.com:2200",
-        count: "—",
-        address: "ssh.example.com",
-        username: "deploy",
-        port: 2200,
-        identityFiles: ["~/.ssh/work_ed25519"],
-      },
-      {
-        kind: "ssh",
-        name: "staging",
-        detail: "ssh · deploy@ssh.example.com:2200",
-        count: "—",
-        address: "ssh.example.com",
-        username: "deploy",
-        port: 2200,
-        identityFiles: ["~/.ssh/work_ed25519"],
-      },
+      sshHost(),
+      sshHost({ name: "staging" }),
       {
         kind: "ssh",
         name: "personal",

@@ -1,3 +1,4 @@
+import { decodeJson } from "@/utils/json";
 import { type } from "arktype";
 
 const ELLIPSIS = "…";
@@ -27,12 +28,24 @@ function isUtf8ContinuationByte(byte: number | undefined): boolean {
 }
 
 function decodeJsonFragment(fragment: string): string {
-  try {
-    const decoded = jsonString(JSON.parse(`"${fragment}"`));
-    return decoded instanceof type.errors ? fragment : decoded;
-  } catch {
-    return fragment;
-  }
+  const decoded = jsonString(decodeJson(`"${fragment}"`));
+  return decoded instanceof type.errors ? fragment : decoded;
+}
+
+function normalizeByteRanges(
+  byteLength: number,
+  ranges: readonly (readonly [number, number])[],
+): (readonly [number, number])[] {
+  return ranges
+    .map(
+      ([start, end]) =>
+        [
+          Math.max(0, Math.min(start, byteLength)),
+          Math.max(0, Math.min(end, byteLength)),
+        ] as const,
+    )
+    .filter(([start, end]) => end > start)
+    .sort(([left], [right]) => left - right);
 }
 
 function rangesForLiteralQuery(
@@ -138,16 +151,7 @@ export function createSearchPreview(
   options: SearchPreviewOptions = {},
 ): SearchPreview {
   const bytes = Buffer.from(content, "utf8");
-  const normalizedRanges = ranges
-    .map(
-      ([start, end]) =>
-        [
-          Math.max(0, Math.min(start, bytes.length)),
-          Math.max(0, Math.min(end, bytes.length)),
-        ] as const,
-    )
-    .filter(([start, end]) => end > start)
-    .sort(([left], [right]) => left - right);
+  const normalizedRanges = normalizeByteRanges(bytes.length, ranges);
   const firstMatch = normalizedRanges[0];
   if (!firstMatch) return { lineContent: content, matchRanges: [] };
 
@@ -208,16 +212,7 @@ export function splitSearchHighlight(
   if (ranges.length === 0) return [{ text: content, matched: false }];
 
   const bytes = Buffer.from(content, "utf8");
-  const normalizedRanges = ranges
-    .map(
-      ([start, end]) =>
-        [
-          Math.max(0, Math.min(start, bytes.length)),
-          Math.max(0, Math.min(end, bytes.length)),
-        ] as const,
-    )
-    .filter(([start, end]) => end > start)
-    .sort(([left], [right]) => left - right);
+  const normalizedRanges = normalizeByteRanges(bytes.length, ranges);
   const segments: SearchHighlightSegment[] = [];
   let offset = 0;
 

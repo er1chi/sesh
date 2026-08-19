@@ -1,4 +1,5 @@
 import type { NormalizationDraft, NormalizedEventDraft } from "../types";
+import { contentEvent } from "./normalized-events";
 import { TraceAdapter } from "./trace-adapter";
 
 export class OpenCodeTraceAdapter extends TraceAdapter {
@@ -49,32 +50,33 @@ export class OpenCodeTraceAdapter extends TraceAdapter {
         const part = this.record(partValue);
         if (!part) continue;
         const sourceId = this.firstString(part.id, messageId);
-        if (part.type === "text" && (role === "user" || role === "assistant")) {
-          const text = this.firstString(part.text);
-          if (text) {
-            events.push({
-              kind: role,
-              channel:
-                role === "assistant" && !hasToolUse ? "final" : undefined,
-              content: text,
-              model: role === "assistant" && model ? model : undefined,
-              timestamp:
-                this.timestamp(this.record(part.time)?.start) ?? timestamp,
-              source_id: sourceId,
-            });
-          }
+        const messageEvent =
+          role === "user" || role === "assistant"
+            ? this.messageTextEvent(part, {
+                role,
+                hasToolUse,
+                model: role === "assistant" && model ? model : undefined,
+                timestamp:
+                  this.timestamp(this.record(part.time)?.start) ?? timestamp,
+                sourceId,
+              })
+            : undefined;
+        if (messageEvent) {
+          events.push(messageEvent);
         } else if (part.type === "reasoning" && role === "assistant") {
           const reasoning = this.firstString(part.text);
           if (reasoning) {
-            events.push({
-              kind: "assistant",
-              channel: "analysis",
-              content: reasoning,
-              model: model || undefined,
-              timestamp:
-                this.timestamp(this.record(part.time)?.start) ?? timestamp,
-              source_id: sourceId,
-            });
+            events.push(
+              contentEvent({
+                kind: "assistant",
+                channel: "analysis",
+                content: reasoning,
+                model: model || undefined,
+                timestamp:
+                  this.timestamp(this.record(part.time)?.start) ?? timestamp,
+                sourceId,
+              }),
+            );
           }
         } else if (part.type === "tool" && role === "assistant") {
           const state = this.record(part.state);

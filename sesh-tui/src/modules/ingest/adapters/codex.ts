@@ -11,13 +11,7 @@ export class CodexTraceAdapter extends TraceAdapter {
   readonly agent = "codex" as const;
 
   matchesPath(path: string): boolean {
-    const parts = this.pathParts(path);
-    return parts.some(
-      (part, index) =>
-        part === "codex" &&
-        (parts[index + 1] === "sessions" ||
-          parts[index + 1] === "archived-sessions"),
-    );
+    return this.pathHasChild(path, "codex", ["sessions", "archived-sessions"]);
   }
 
   normalize(content: string, sourcePath: string): NormalizationDraft {
@@ -167,9 +161,7 @@ export class CodexTraceAdapter extends TraceAdapter {
       }
     }
 
-    const timestamps = records
-      .map((record) => this.timestamp(record.timestamp))
-      .filter((value): value is string => Boolean(value));
+    const timestamps = this.timestamps(records);
     const git = this.record(metadata.git);
     const version = this.firstString(metadata.cli_version);
 

@@ -5,10 +5,7 @@ export class CursorTraceAdapter extends TraceAdapter {
   readonly agent = "cursor" as const;
 
   matchesPath(path: string): boolean {
-    const parts = this.pathParts(path);
-    return parts.some(
-      (part, index) => part === "cursor" && parts[index + 1] === "projects",
-    );
+    return this.pathHasChild(path, "cursor", ["projects"]);
   }
 
   normalize(content: string, sourcePath: string): NormalizationDraft {
@@ -39,16 +36,12 @@ export class CursorTraceAdapter extends TraceAdapter {
       parts.forEach((partValue, partIndex) => {
         const part = this.record(partValue);
         if (!part) return;
-        if (part.type === "text") {
-          const text = this.firstString(part.text);
-          if (text) {
-            events.push({
-              kind: role,
-              channel:
-                role === "assistant" && !hasToolUse ? "final" : undefined,
-              content: text,
-            });
-          }
+        const messageEvent = this.messageTextEvent(part, {
+          role,
+          hasToolUse,
+        });
+        if (messageEvent) {
+          events.push(messageEvent);
         } else if (role === "assistant" && part.type === "tool_use") {
           events.push({
             kind: "tool_call",

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import type { Session } from "@/types";
 import { testRender } from "@opentui/solid";
 import type { AlertContext, AlertOptions } from "@tuiparts/dialog/solid";
+import { TestRenderFixture } from "./utils/test-render";
 
 interface BindingConfig {
   target?: () => { id?: string } | undefined;
@@ -53,26 +54,31 @@ mock.module("./context/sessions", () => ({
 }));
 
 const { SessionsPanel } = await import("./sessions-panel");
-let testSetup: Awaited<ReturnType<typeof testRender>> | undefined;
+const renderFixture = new TestRenderFixture();
 
 afterEach(() => {
-  testSetup?.renderer.destroy();
-  testSetup = undefined;
+  renderFixture.destroy();
   bindingFactories.length = 0;
   alertDialog.mockClear();
 });
 
+async function renderPanel(active: "sessions" | "resume") {
+  const setup = await testRender(
+    () => (
+      <box width={100} height={18}>
+        <SessionsPanel active={active} />
+      </box>
+    ),
+    { width: 100, height: 18 },
+  );
+  renderFixture.track(setup);
+  await setup.renderOnce();
+  return setup;
+}
+
 describe("SessionsPanel layout", () => {
   test("fills available space with rows while preserving the details footer", async () => {
-    testSetup = await testRender(
-      () => (
-        <box width={100} height={18}>
-          <SessionsPanel active="sessions" />
-        </box>
-      ),
-      { width: 100, height: 18 },
-    );
-    await testSetup.renderOnce();
+    const testSetup = await renderPanel("sessions");
 
     const frame = testSetup.captureCharFrame();
     expect(frame).toContain("Session 10");
@@ -83,15 +89,7 @@ describe("SessionsPanel layout", () => {
   });
 
   test("launches the selected agent from the tab-focusable resume control", async () => {
-    testSetup = await testRender(
-      () => (
-        <box width={100} height={18}>
-          <SessionsPanel active="resume" />
-        </box>
-      ),
-      { width: 100, height: 18 },
-    );
-    await testSetup.renderOnce();
+    let testSetup = await renderPanel("resume");
 
     const resumeBinding = bindingFactories
       .map((factory) => factory())
@@ -111,11 +109,12 @@ describe("SessionsPanel layout", () => {
       dialogId: "launch-test",
       dismiss: () => undefined,
     };
-    testSetup.renderer.destroy();
+    renderFixture.destroy();
     testSetup = await testRender(options!.content(ctx), {
       width: 40,
       height: 4,
     });
+    renderFixture.track(testSetup);
     await testSetup.renderOnce();
 
     expect(testSetup.captureCharFrame()).toContain("Launching session in pi");

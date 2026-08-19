@@ -1,13 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { deferred } from "./test-fixtures";
 import { TraceStoreCoordinator } from "./trace-store-coordinator";
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 
 async function tick(): Promise<void> {
   await Promise.resolve();

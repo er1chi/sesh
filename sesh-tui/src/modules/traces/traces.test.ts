@@ -1,35 +1,75 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Host } from "@/types";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { deferred } from "./test-fixtures";
 import { Traces } from "./traces";
+import type { CommandRunner, TraceSyncResult } from "./types";
 import { runCommand } from "./utils";
-import type { CommandRunner } from "./types";
 
-const temporaryDirectories: string[] = [];
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+const temporaryDirectories = new TemporaryDirectories("sesh-traces-test-");
+const localHost: Host = {
+  kind: "local",
+  name: "test-machine",
+  detail: "local",
+  count: "—",
+};
+const remoteHost: Host = {
+  kind: "ssh",
+  name: "work",
+  detail: "ssh · work",
+  count: "—",
+};
+const localTraceRunner: CommandRunner = (command, environment) =>
+  command[0] === "opencode"
+    ? Promise.resolve({ stdout: "", stderr: "not found", exitCode: 127 })
+    : runCommand(command, environment);
 
 async function temporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "sesh-traces-test-"));
-  temporaryDirectories.push(directory);
-  return directory;
+  return temporaryDirectories.create();
 }
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories
-      .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
+async function concurrentTraceFixture() {
+  const home = await temporaryDirectory();
+  const mirrorRoot = join(home, "mirror");
+  await Promise.all([
+    mkdir(join(home, ".pi", "agent", "sessions"), { recursive: true }),
+    mkdir(join(home, ".claude", "projects"), { recursive: true }),
+  ]);
+  return { home, mirrorRoot, bothStarted: deferred() };
+}
+
+function expectSyncedAgents(
+  result: TraceSyncResult,
+  agents: TraceSyncResult["syncedLocations"][number]["agent"][],
+): void {
+  expect(result.syncedLocations.map((location) => location.agent)).toEqual(
+    agents,
   );
-});
+}
+
+function openCodeSession(id: string, directory: string) {
+  return { id, directory, updated: 200 };
+}
+
+function recordingRunner(
+  commands: string[][],
+  runner: CommandRunner,
+): CommandRunner {
+  return async (command, environment) => {
+    commands.push(command);
+    return runner(command, environment);
+  };
+}
+
+function sshControlPath(commands: string[][]): string | undefined {
+  return commands[0]
+    ?.find((part) => part.startsWith("ControlPath="))
+    ?.slice("ControlPath=".length);
+}
+
+afterEach(() => temporaryDirectories.cleanup());
 
 describe("Traces", () => {
   test("maps remote traces beneath ~/.sesh/<host>", async () => {
@@ -39,14 +79,7 @@ describe("Traces", () => {
       stderr: command.at(-1)?.includes("opencode") ? "not found" : "",
       exitCode: command.at(-1)?.includes("opencode") ? 127 : 0,
     });
-    const host: Host = {
-      kind: "ssh",
-      name: "work",
-      detail: "ssh · work",
-      count: "—",
-    };
-
-    const result = await new Traces({ home, runner }).syncHost(host);
+    const result = await new Traces({ home, runner }).syncHost(remoteHost);
 
     expect(result.destination).toBe(join(home, ".sesh", "work"));
   });
@@ -58,26 +91,16 @@ describe("Traces", () => {
       recursive: true,
     });
     const commands: string[][] = [];
-    const runner: CommandRunner = async (command) => {
-      commands.push(command);
-      return command[0] === "opencode"
+    const runner = recordingRunner(commands, async (command) =>
+      command[0] === "opencode"
         ? { stdout: "", stderr: "not found", exitCode: 127 }
-        : { stdout: "", stderr: "", exitCode: 0 };
-    };
-    const host: Host = {
-      kind: "local",
-      name: "test-machine",
-      detail: "local",
-      count: "—",
-    };
-
+        : { stdout: "", stderr: "", exitCode: 0 },
+    );
     const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
-      host,
+      localHost,
     );
 
-    expect(result.syncedLocations.map((location) => location.agent)).toEqual([
-      "pi",
-    ]);
+    expectSyncedAgents(result, ["pi"]);
     expect(commands).toHaveLength(2);
     expect(commands[0]).toContain("--include=*.jsonl");
     expect(commands[0]).toContain(`${join(home, ".pi/agent/sessions")}/`);
@@ -85,13 +108,7 @@ describe("Traces", () => {
   });
 
   test("syncs available trace locations concurrently", async () => {
-    const home = await temporaryDirectory();
-    const mirrorRoot = join(home, "mirror");
-    await Promise.all([
-      mkdir(join(home, ".pi", "agent", "sessions"), { recursive: true }),
-      mkdir(join(home, ".claude", "projects"), { recursive: true }),
-    ]);
-    const bothStarted = deferred();
+    const { home, mirrorRoot, bothStarted } = await concurrentTraceFixture();
     const release = deferred();
     let started = 0;
     const runner: CommandRunner = async (command) => {
@@ -103,14 +120,7 @@ describe("Traces", () => {
       }
       return { stdout: "", stderr: "not found", exitCode: 127 };
     };
-    const host: Host = {
-      kind: "local",
-      name: "test-machine",
-      detail: "local",
-      count: "—",
-    };
-
-    const sync = new Traces({ home, mirrorRoot, runner }).syncHost(host);
+    const sync = new Traces({ home, mirrorRoot, runner }).syncHost(localHost);
     const concurrent = await Promise.race([
       bothStarted.promise.then(() => true),
       Bun.sleep(50).then(() => false),
@@ -122,13 +132,7 @@ describe("Traces", () => {
   });
 
   test("waits for every location before reporting a sync failure", async () => {
-    const home = await temporaryDirectory();
-    const mirrorRoot = join(home, "mirror");
-    await Promise.all([
-      mkdir(join(home, ".pi", "agent", "sessions"), { recursive: true }),
-      mkdir(join(home, ".claude", "projects"), { recursive: true }),
-    ]);
-    const bothStarted = deferred();
+    const { home, mirrorRoot, bothStarted } = await concurrentTraceFixture();
     const releaseSecond = deferred();
     let started = 0;
     const runner: CommandRunner = async (command) => {
@@ -144,15 +148,8 @@ describe("Traces", () => {
       await releaseSecond.promise;
       return { stdout: "", stderr: "", exitCode: 0 };
     };
-    const host: Host = {
-      kind: "local",
-      name: "test-machine",
-      detail: "local",
-      count: "—",
-    };
-
     const outcome = new Traces({ home, mirrorRoot, runner })
-      .syncHost(host)
+      .syncHost(localHost)
       .then(
         () => "fulfilled" as const,
         () => "rejected" as const,
@@ -180,18 +177,11 @@ describe("Traces", () => {
     const source = join(home, ".cursor", "projects", relativeTranscript);
     await mkdir(join(source, ".."), { recursive: true });
     await Bun.write(source, "{}\n");
-    const host: Host = {
-      kind: "local",
-      name: "test-machine",
-      detail: "local",
-      count: "—",
-    };
-    const runner: CommandRunner = (command, environment) =>
-      command[0] === "opencode"
-        ? Promise.resolve({ stdout: "", stderr: "not found", exitCode: 127 })
-        : runCommand(command, environment);
-
-    await new Traces({ home, mirrorRoot, runner }).syncHost(host);
+    await new Traces({
+      home,
+      mirrorRoot,
+      runner: localTraceRunner,
+    }).syncHost(localHost);
 
     expect(
       await Bun.file(
@@ -222,23 +212,17 @@ describe("Traces", () => {
       recursive: true,
     });
     await Bun.write(source, "{}\n");
-    const host: Host = {
-      kind: "local",
-      name: "test-machine",
-      detail: "local",
-      count: "—",
-    };
-    const runner: CommandRunner = (command, environment) =>
-      command[0] === "opencode"
-        ? Promise.resolve({ stdout: "", stderr: "not found", exitCode: 127 })
-        : runCommand(command, environment);
-    const traces = new Traces({ home, mirrorRoot, runner });
+    const traces = new Traces({
+      home,
+      mirrorRoot,
+      runner: localTraceRunner,
+    });
 
-    await traces.syncHost(host);
+    await traces.syncHost(localHost);
     expect(await Bun.file(mirrored).exists()).toBe(true);
 
     await rm(source);
-    await traces.syncHost(host);
+    await traces.syncHost(localHost);
 
     expect(await Bun.file(mirrored).exists()).toBe(false);
   });
@@ -246,37 +230,21 @@ describe("Traces", () => {
   test("syncs OpenCode exports into the host trace directory", async () => {
     const home = await temporaryDirectory();
     const mirrorRoot = join(home, "mirror");
-    const session = {
-      id: "ses_one",
-      directory: "/Users/alice/work",
-      updated: 200,
-    };
+    const session = openCodeSession("ses_one", "/Users/alice/work");
     const commands: string[][] = [];
-    const runner: CommandRunner = async (command) => {
-      commands.push(command);
-      return {
-        stdout:
-          command[1] === "export"
-            ? JSON.stringify({ info: session })
-            : JSON.stringify([session]),
-        stderr: "",
-        exitCode: 0,
-      };
-    };
-    const host: Host = {
-      kind: "local",
-      name: "test-machine",
-      detail: "local",
-      count: "—",
-    };
-
+    const runner = recordingRunner(commands, async (command) => ({
+      stdout:
+        command[1] === "export"
+          ? JSON.stringify({ info: session })
+          : JSON.stringify([session]),
+      stderr: "",
+      exitCode: 0,
+    }));
     const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
-      host,
+      localHost,
     );
 
-    expect(result.syncedLocations.map((location) => location.agent)).toEqual([
-      "opencode",
-    ]);
+    expectSyncedAgents(result, ["opencode"]);
     expect(commands).toEqual([
       ["opencode", "session", "list", "--format", "json"],
       ["opencode", "export", "ses_one"],
@@ -297,14 +265,9 @@ describe("Traces", () => {
   test("syncs remote OpenCode sessions through OpenSSH", async () => {
     const home = await temporaryDirectory();
     const mirrorRoot = join(home, "mirror");
-    const session = {
-      id: "ses_remote",
-      directory: "/home/alice/work",
-      updated: 200,
-    };
+    const session = openCodeSession("ses_remote", "/home/alice/work");
     const commands: string[][] = [];
-    const runner: CommandRunner = async (command) => {
-      commands.push(command);
+    const runner = recordingRunner(commands, async (command) => {
       const remoteCommand = command.at(-1) ?? "";
       return {
         stdout: remoteCommand.includes("opencode")
@@ -315,16 +278,9 @@ describe("Traces", () => {
         stderr: "",
         exitCode: 0,
       };
-    };
-    const host: Host = {
-      kind: "ssh",
-      name: "work",
-      detail: "ssh · work",
-      count: "—",
-    };
-
+    });
     const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
-      host,
+      remoteHost,
     );
 
     expect(result.syncedLocations).toContainEqual({
@@ -332,9 +288,7 @@ describe("Traces", () => {
       name: "sessions",
     });
     expect(commands.every((command) => command[0] === "ssh")).toBe(true);
-    const controlPath = commands[0]
-      ?.find((part) => part.startsWith("ControlPath="))
-      ?.slice("ControlPath=".length);
+    const controlPath = sshControlPath(commands);
     expect(controlPath).toBeDefined();
     expect(
       commands
@@ -360,8 +314,7 @@ describe("Traces", () => {
   test("discovers remote locations before syncing them with rsync", async () => {
     const home = await temporaryDirectory();
     const commands: string[][] = [];
-    const runner: CommandRunner = async (command) => {
-      commands.push(command);
+    const runner = recordingRunner(commands, async (command) => {
       const remoteCommand = command.at(-1) ?? "";
       if (command[0] === "ssh" && remoteCommand.includes("opencode")) {
         return { stdout: "", stderr: "not found", exitCode: 127 };
@@ -371,19 +324,12 @@ describe("Traces", () => {
         stderr: "",
         exitCode: 0,
       };
-    };
-    const host: Host = {
-      kind: "ssh",
-      name: "work",
-      detail: "ssh · work",
-      count: "—",
-    };
-
+    });
     const result = await new Traces({
       home,
       mirrorRoot: join(home, "mirror"),
       runner,
-    }).syncHost(host);
+    }).syncHost(remoteHost);
 
     expect(result.syncedLocations.map((location) => location.agent)).toEqual([
       "claude",
@@ -394,9 +340,7 @@ describe("Traces", () => {
       "ssh",
       "ssh",
     ]);
-    const controlPath = commands[0]
-      ?.find((part) => part.startsWith("ControlPath="))
-      ?.slice("ControlPath=".length);
+    const controlPath = sshControlPath(commands);
     expect(controlPath).toBeDefined();
     expect(
       commands[1]?.find((part) => part.includes("ControlPath=")),

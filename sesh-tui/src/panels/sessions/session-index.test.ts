@@ -1,21 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { SessionIndex } from "./session-index";
 
-let temporaryRoot: string | undefined;
+const temporaryDirectories = new TemporaryDirectories("sesh-session-index-");
 
-afterEach(async () => {
-  if (temporaryRoot) {
-    await rm(temporaryRoot, { recursive: true, force: true });
-    temporaryRoot = undefined;
-  }
-});
+afterEach(() => temporaryDirectories.cleanup());
 
 describe("SessionIndex trace catalog", () => {
   test("indexes supported exports but not checkpoints or unsupported agents", async () => {
-    temporaryRoot = await mkdtemp(join(tmpdir(), "sesh-session-index-"));
+    const temporaryRoot = await temporaryDirectories.create();
     const openCodeRoot = join(temporaryRoot, "local", "opencode");
     const sessionRoot = join(openCodeRoot, "--Users--alice--work");
     const geminiRoot = join(temporaryRoot, "local", "gemini", "tmp");

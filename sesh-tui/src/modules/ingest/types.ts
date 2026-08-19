@@ -1,15 +1,9 @@
-import { type } from "arktype";
+import type { JsonRecord, JsonValue } from "@/utils/json";
 import type { TraceAgent } from "../traces/types";
 
 export const SCHEMA_VERSION = "sesh.session.v1" as const;
 
-export const jsonValue = type("string | number | boolean | null | object.json");
-export const jsonRecord = type({
-  "[string]": "string | number | boolean | null | object.json",
-}).narrow((value) => !Array.isArray(value));
-
-export type JsonValue = typeof jsonValue.infer;
-export type JsonRecord = typeof jsonRecord.infer;
+export type { JsonRecord, JsonValue } from "@/utils/json";
 export type IngestAgent = TraceAgent;
 
 export type NormalizedEventKind =

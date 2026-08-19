@@ -1,15 +1,16 @@
+import { decodeJson, jsonRecord } from "@/utils/json";
 import { basename, extname, normalize, sep } from "node:path";
 import { type } from "arktype";
 import { inspectTraceContent, type TraceInspection } from "../trace-inspection";
-import {
-  jsonRecord,
-  jsonValue,
-  type IngestAgent,
-  type JsonRecord,
-  type JsonValue,
-  type NormalizationDraft,
-  type NormalizedAttachment,
+import type {
+  IngestAgent,
+  JsonRecord,
+  JsonValue,
+  NormalizationDraft,
+  NormalizedAttachment,
+  NormalizedEventDraft,
 } from "../types";
+import { contentEvent } from "./normalized-events";
 
 const nonEmptyString = type("string > 0");
 const finiteNumber = type("number").narrow(Number.isFinite);
@@ -18,6 +19,31 @@ const booleanValue = type("boolean");
 interface NormalizedContent {
   text: string;
   attachments: NormalizedAttachment[];
+}
+
+interface EventContext {
+  model?: string;
+  timestamp?: string;
+  sourceId?: string;
+  parentId?: string;
+  extras?: JsonRecord;
+}
+
+interface MessageEventContext extends EventContext {
+  role: "user" | "assistant";
+  hasToolUse: boolean;
+}
+
+interface AssistantMessageHandlers {
+  prepare(): void;
+  context(): EventContext;
+  appendNonContent(part: JsonRecord): void;
+}
+
+interface AssistantState {
+  model: string;
+  stopReason: string;
+  hasUsage: boolean;
 }
 
 export abstract class TraceAdapter {
@@ -30,16 +56,8 @@ export abstract class TraceAdapter {
   }
 
   protected parseJsonDocument(content: string, source: string): JsonRecord {
-    let value: JsonValue;
-    try {
-      const parsed = jsonValue(JSON.parse(content));
-      if (parsed instanceof type.errors) {
-        throw new Error(`${source} contains invalid JSON`);
-      }
-      value = parsed;
-    } catch {
-      throw new Error(`${source} contains invalid JSON`);
-    }
+    const value = decodeJson(content);
+    if (value === undefined) throw new Error(`${source} contains invalid JSON`);
     const document = this.record(value);
     if (!document) throw new Error(`${source} does not contain a JSON object`);
     return document;
@@ -52,14 +70,8 @@ export abstract class TraceAdapter {
       const line = lines[index]?.trim();
       if (!line) continue;
 
-      let value: JsonValue;
-      try {
-        const parsed = jsonValue(JSON.parse(line));
-        if (parsed instanceof type.errors) {
-          throw new Error(`${source} has invalid JSON at line ${index + 1}`);
-        }
-        value = parsed;
-      } catch {
+      const value = decodeJson(line);
+      if (value === undefined) {
         throw new Error(`${source} has invalid JSON at line ${index + 1}`);
       }
       const record = this.record(value);
@@ -139,16 +151,143 @@ export abstract class TraceAdapter {
     return normalize(path).split(sep);
   }
 
+  protected pathHasChild(
+    path: string,
+    parent: string,
+    children: readonly string[],
+  ): boolean {
+    const parts = this.pathParts(path);
+    return parts.some(
+      (part, index) =>
+        part === parent && children.includes(parts[index + 1] ?? ""),
+    );
+  }
+
+  protected systemContentEvent(
+    name: string | undefined,
+    content: string,
+    context: EventContext,
+  ): NormalizedEventDraft {
+    return contentEvent({
+      kind: "system",
+      name,
+      content,
+      timestamp: context.timestamp,
+      sourceId: context.sourceId,
+      parentId: context.parentId,
+      extras: context.extras,
+    });
+  }
+
+  protected userContentEvent(
+    normalized: NormalizedContent,
+    context: EventContext,
+  ): NormalizedEventDraft | undefined {
+    if (!normalized.text && normalized.attachments.length === 0) {
+      return undefined;
+    }
+    return contentEvent({
+      kind: "user",
+      content: normalized.text || undefined,
+      attachments: normalized.attachments.length
+        ? normalized.attachments
+        : undefined,
+      timestamp: context.timestamp,
+      sourceId: context.sourceId,
+      parentId: context.parentId,
+      extras: context.extras,
+    });
+  }
+
+  protected updateAssistantState(
+    state: AssistantState,
+    modelCandidates: (JsonValue | undefined)[],
+    stopReasonCandidates: (JsonValue | undefined)[],
+    usageAdded: boolean,
+  ): void {
+    state.model = this.firstString(...modelCandidates) ?? state.model;
+    state.stopReason =
+      this.firstString(...stopReasonCandidates) ?? state.stopReason;
+    if (usageAdded) state.hasUsage = true;
+  }
+
+  protected appendAssistantMessage(
+    role: string | undefined,
+    events: NormalizedEventDraft[],
+    parts: JsonValue[],
+    handlers: AssistantMessageHandlers,
+  ): void {
+    if (role !== "assistant") return;
+    handlers.prepare();
+    const context = handlers.context();
+    for (const partValue of parts) {
+      const part = this.record(partValue);
+      if (!part) continue;
+      const event = this.assistantContentEvent(part, context);
+      if (event) events.push(event);
+      else handlers.appendNonContent(part);
+    }
+  }
+
+  protected messageTextEvent(
+    part: JsonRecord,
+    context: MessageEventContext,
+  ): NormalizedEventDraft | undefined {
+    if (part.type !== "text") return undefined;
+    const text = this.firstString(part.text);
+    if (!text) return undefined;
+    return contentEvent({
+      kind: context.role,
+      channel:
+        context.role === "assistant" && !context.hasToolUse
+          ? "final"
+          : undefined,
+      content: text,
+      model: context.model,
+      timestamp: context.timestamp,
+      sourceId: context.sourceId,
+    });
+  }
+
+  private assistantContentEvent(
+    part: JsonRecord,
+    context: EventContext,
+  ): NormalizedEventDraft | undefined {
+    const channel =
+      part.type === "thinking"
+        ? "analysis"
+        : part.type === "text"
+          ? "final"
+          : undefined;
+    if (!channel) return undefined;
+
+    const content = this.firstString(
+      channel === "analysis" ? part.thinking : part.text,
+    );
+    if (!content) return undefined;
+    return contentEvent({
+      kind: "assistant",
+      channel,
+      content,
+      model: context.model,
+      timestamp: context.timestamp,
+      sourceId: context.sourceId,
+      parentId: context.parentId,
+      extras: context.extras,
+    });
+  }
+
+  protected timestamps(records: JsonRecord[]): string[] {
+    return records
+      .map((record) => this.timestamp(record.timestamp))
+      .filter((value): value is string => Boolean(value));
+  }
+
   protected parseJsonValue(
     value: JsonValue | undefined,
   ): JsonValue | undefined {
     if (!nonEmptyString.allows(value)) return value;
-    try {
-      const parsed = jsonValue(JSON.parse(value));
-      return parsed instanceof type.errors ? value : parsed;
-    } catch {
-      return value;
-    }
+    return decodeJson(value) ?? value;
   }
 
   protected jsonText(value: JsonValue | undefined): string | undefined {

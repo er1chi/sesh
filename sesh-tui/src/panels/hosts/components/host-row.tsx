@@ -1,6 +1,5 @@
-import { useAppConfigStore } from "@/shared/context/app-state";
 import { colors, type Host } from "@/types";
-import { displayHostDetail, displayHostName } from "../utils/host-display";
+import { useHostDisplay } from "../utils/host-display";
 
 interface HostRowProps {
   host: Host;
@@ -10,9 +9,7 @@ interface HostRowProps {
 }
 
 export function HostRow(props: HostRowProps) {
-  const appConfig = useAppConfigStore();
-  const hostName = () => displayHostName(props.host, appConfig);
-  const hostDetail = () => displayHostDetail(props.host, appConfig);
+  const hostDisplay = useHostDisplay(() => props.host);
 
   return (
     <box
@@ -32,12 +29,12 @@ export function HostRow(props: HostRowProps) {
             {props.connected ? "●" : "○"}{" "}
           </text>
           <text fg={colors.foreground}>
-            <strong>{hostName()}</strong>
+            <strong>{hostDisplay.name()}</strong>
           </text>
         </box>
         <text fg={colors.muted}>{props.host.count}</text>
       </box>
-      <text fg={colors.dim}> {hostDetail()}</text>
+      <text fg={colors.dim}> {hostDisplay.detail()}</text>
     </box>
   );
 }

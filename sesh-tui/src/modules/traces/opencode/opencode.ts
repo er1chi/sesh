@@ -3,6 +3,7 @@ import {
   OpencodeUnavailableError,
   type OpencodeSessionSummary,
 } from "@/lib/opencode/opencode";
+import { decodeJson } from "@/utils/json";
 import {
   mkdir,
   readFile,
@@ -52,6 +53,11 @@ interface SyncPlan {
   manifest: OpencodeManifest;
   changed: OpencodeSessionSummary[];
   deleted: string[];
+}
+
+interface ChangedExport {
+  session: OpencodeSessionSummary;
+  entry: OpencodeManifestEntry;
 }
 
 export interface OpencodeSyncResult {
@@ -234,7 +240,7 @@ export class OpencodeSync implements IOpencodeSync {
 
     try {
       const manifest = opencodeManifest(
-        JSON.parse(await readFile(this.manifestPath, "utf8")),
+        decodeJson(await readFile(this.manifestPath, "utf8")),
       );
       if (manifest instanceof type.errors) {
         return { manifest: empty, valid: false };
@@ -272,9 +278,8 @@ export class OpencodeSync implements IOpencodeSync {
     stagingRoot: string,
     plan: SyncPlan,
   ): Promise<void> {
-    for (const session of plan.changed) {
-      const entry = plan.manifest.sessions[session.id];
-      if (entry) await this.exportSession(stagingRoot, session, entry);
+    for (const changed of this.changedExports(plan)) {
+      await this.exportSession(stagingRoot, changed.session, changed.entry);
     }
   }
 
@@ -296,14 +301,24 @@ export class OpencodeSync implements IOpencodeSync {
     stagingRoot: string,
     plan: SyncPlan,
   ): Promise<void> {
-    for (const session of plan.changed) {
-      const entry = plan.manifest.sessions[session.id];
-      if (!entry) continue;
-      const stagedPath = this.absolutePath(entry.relativePath, stagingRoot);
-      const destinationPath = this.absolutePath(entry.relativePath);
+    for (const changed of this.changedExports(plan)) {
+      const stagedPath = this.absolutePath(
+        changed.entry.relativePath,
+        stagingRoot,
+      );
+      const destinationPath = this.absolutePath(changed.entry.relativePath);
       await mkdir(dirname(destinationPath), { recursive: true });
       await rename(stagedPath, destinationPath);
     }
+  }
+
+  private changedExports(plan: SyncPlan): ChangedExport[] {
+    const changed: ChangedExport[] = [];
+    for (const session of plan.changed) {
+      const entry = plan.manifest.sessions[session.id];
+      if (entry) changed.push({ session, entry });
+    }
+    return changed;
   }
 
   private async reconcileExports(

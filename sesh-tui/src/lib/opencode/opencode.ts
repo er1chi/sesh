@@ -1,5 +1,6 @@
 // rough implementation of a few methods from official opencode-cli
 
+import { decodeJson, type JsonValue } from "@/utils/json";
 import { type } from "arktype";
 
 interface CommandResult {
@@ -10,7 +11,6 @@ interface CommandResult {
 
 type CommandRunner = (command: string[]) => Promise<CommandResult>;
 
-const jsonValue = type("string | number | boolean | null | object.json");
 const openCodeSessionSummary = type({
   id: "string > 0",
   directory: "string > 0",
@@ -22,7 +22,6 @@ const unavailableCause = type({
   "+": "ignore",
 });
 
-type JsonValue = typeof jsonValue.infer;
 export type OpencodeSessionSummary = typeof openCodeSessionSummary.infer;
 
 export interface IOpencode {
@@ -77,17 +76,10 @@ export class Opencode implements IOpencode {
   }
 
   private parseSessions(output: string): OpencodeSessionSummary[] {
-    let value: JsonValue;
-    try {
-      const parsed = jsonValue(JSON.parse(output));
-      if (parsed instanceof type.errors) {
-        throw new Error("OpenCode returned invalid session JSON");
-      }
-      value = parsed;
-    } catch {
+    const value = decodeJson(output);
+    if (value === undefined) {
       throw new Error("OpenCode returned invalid session JSON");
     }
-
     if (!Array.isArray(value)) {
       throw new Error("OpenCode session list did not return an array");
     }

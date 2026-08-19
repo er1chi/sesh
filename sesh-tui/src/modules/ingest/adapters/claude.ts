@@ -9,10 +9,7 @@ export class ClaudeTraceAdapter extends TraceAdapter {
   readonly agent = "claude" as const;
 
   matchesPath(path: string): boolean {
-    const parts = this.pathParts(path);
-    return parts.some(
-      (part, index) => part === "claude" && parts[index + 1] === "projects",
-    );
+    return this.pathHasChild(path, "claude", ["projects"]);
   }
 
   normalize(content: string, sourcePath: string): NormalizationDraft {
@@ -26,10 +23,9 @@ export class ClaudeTraceAdapter extends TraceAdapter {
         .find(Boolean) ?? this.sessionIdFromPath(sourcePath, content);
     const records = allRecords;
     const events: NormalizedEventDraft[] = [];
-    let model = "";
+    const assistantState = { model: "", stopReason: "", hasUsage: false };
     let version = "";
     let workingDirectory = "";
-    let finalStopReason = "";
     let tools: JsonValue[] | undefined;
     const toolNames = new Map<string, string>();
     const usage = {
@@ -39,7 +35,6 @@ export class ClaudeTraceAdapter extends TraceAdapter {
       cache_write_input_tokens: 0,
       total_tokens: 0,
     };
-    let hasUsage = false;
 
     for (const record of records) {
       const timestamp = this.timestamp(record.timestamp);
@@ -53,32 +48,32 @@ export class ClaudeTraceAdapter extends TraceAdapter {
       if (record.type === "summary") {
         const summary = this.firstString(record.summary);
         if (summary) {
-          events.push({
-            kind: "system",
-            name: "compaction",
-            content: summary,
-            timestamp,
-            source_id: sourceId,
-            parent_id: parentId,
-            extras: branchExtras,
-          });
+          events.push(
+            this.systemContentEvent("compaction", summary, {
+              timestamp,
+              sourceId,
+              parentId,
+              extras: branchExtras,
+            }),
+          );
         }
         continue;
       }
 
       if (record.type === "system") {
-        model = this.firstString(record.model) ?? model;
+        assistantState.model =
+          this.firstString(record.model) ?? assistantState.model;
         tools = Array.isArray(record.tools) ? record.tools : tools;
         const systemContent = this.firstString(record.content);
         if (systemContent) {
-          events.push({
-            kind: "system",
-            content: systemContent,
-            timestamp,
-            source_id: sourceId,
-            parent_id: parentId,
-            extras: branchExtras,
-          });
+          events.push(
+            this.systemContentEvent(undefined, systemContent, {
+              timestamp,
+              sourceId,
+              parentId,
+              extras: branchExtras,
+            }),
+          );
         }
         continue;
       }
@@ -122,113 +117,83 @@ export class ClaudeTraceAdapter extends TraceAdapter {
               extras: branchExtras,
             });
           } else {
-            const normalized = this.textAndAttachments([part]);
-            if (normalized.text || normalized.attachments.length > 0) {
-              events.push({
-                kind: "user",
-                content: normalized.text || undefined,
-                attachments: normalized.attachments.length
-                  ? normalized.attachments
-                  : undefined,
+            const event = this.userContentEvent(
+              this.textAndAttachments([part]),
+              {
                 timestamp,
-                source_id: sourceId,
-                parent_id: parentId,
+                sourceId,
+                parentId,
                 extras: branchExtras,
-              });
-            }
+              },
+            );
+            if (event) events.push(event);
           }
         }
         continue;
       }
 
-      if (role !== "assistant") continue;
-      model = this.firstString(message.model) ?? model;
-      finalStopReason =
-        this.firstString(message.stop_reason, message.stopReason) ??
-        finalStopReason;
-      if (this.addUsage(usage, message.usage)) hasUsage = true;
-
-      for (const partValue of parts) {
-        const part = this.record(partValue);
-        if (!part) continue;
-        if (part.type === "thinking") {
-          const thinking = this.firstString(part.thinking);
-          if (thinking) {
+      this.appendAssistantMessage(role, events, parts, {
+        prepare: () =>
+          this.updateAssistantState(
+            assistantState,
+            [message.model],
+            [message.stop_reason, message.stopReason],
+            this.addUsage(usage, message.usage),
+          ),
+        context: () => ({
+          model: assistantState.model || undefined,
+          timestamp,
+          sourceId,
+          parentId,
+          extras: branchExtras,
+        }),
+        appendNonContent: (part) => {
+          if (part.type === "tool_use" || part.type === "server_tool_use") {
+            const callId = this.firstString(part.id);
+            const name = this.firstString(part.name);
+            if (callId && name) toolNames.set(callId, name);
             events.push({
-              kind: "assistant",
-              channel: "analysis",
-              content: thinking,
-              model: model || undefined,
+              kind: "tool_call",
+              call_id: callId,
+              name,
+              arguments: part.input,
+              model: assistantState.model || undefined,
+              timestamp,
+              source_id: sourceId,
+              parent_id: parentId,
+              extras: branchExtras,
+            });
+          } else if (part.type === "web_search_tool_result") {
+            events.push({
+              kind: "tool_result",
+              call_id: this.firstString(part.tool_use_id),
+              name: "web_search",
+              content:
+                this.contentText(part.content) || this.jsonText(part.content),
               timestamp,
               source_id: sourceId,
               parent_id: parentId,
               extras: branchExtras,
             });
           }
-        } else if (part.type === "text") {
-          const text = this.firstString(part.text);
-          if (text) {
-            events.push({
-              kind: "assistant",
-              channel: "final",
-              content: text,
-              model: model || undefined,
-              timestamp,
-              source_id: sourceId,
-              parent_id: parentId,
-              extras: branchExtras,
-            });
-          }
-        } else if (
-          part.type === "tool_use" ||
-          part.type === "server_tool_use"
-        ) {
-          const callId = this.firstString(part.id);
-          const name = this.firstString(part.name);
-          if (callId && name) toolNames.set(callId, name);
-          events.push({
-            kind: "tool_call",
-            call_id: callId,
-            name,
-            arguments: part.input,
-            model: model || undefined,
-            timestamp,
-            source_id: sourceId,
-            parent_id: parentId,
-            extras: branchExtras,
-          });
-        } else if (part.type === "web_search_tool_result") {
-          events.push({
-            kind: "tool_result",
-            call_id: this.firstString(part.tool_use_id),
-            name: "web_search",
-            content:
-              this.contentText(part.content) || this.jsonText(part.content),
-            timestamp,
-            source_id: sourceId,
-            parent_id: parentId,
-            extras: branchExtras,
-          });
-        }
-      }
+        },
+      });
     }
 
-    const timestamps = records
-      .map((record) => this.timestamp(record.timestamp))
-      .filter((value): value is string => Boolean(value));
+    const timestamps = this.timestamps(records);
 
     return {
       sessionId,
       sourceVersion: version || undefined,
       task: { working_directory: workingDirectory || undefined },
       events,
-      outcome: { status: this.outcome(finalStopReason) },
-      usage: hasUsage ? usage : undefined,
+      outcome: { status: this.outcome(assistantState.stopReason) },
+      usage: assistantState.hasUsage ? usage : undefined,
       metadata: {
         started_at: timestamps[0],
         finished_at: timestamps.at(-1),
         agent_version: version || undefined,
-        model: model || undefined,
+        model: assistantState.model || undefined,
         tools,
       },
     };

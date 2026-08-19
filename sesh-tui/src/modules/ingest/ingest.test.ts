@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { Ingest } from "./ingest";
+import type { NormalizedSession } from "./types";
 
-const temporaryDirectories: string[] = [];
+const temporaryDirectories = new TemporaryDirectories("sesh-ingest-test-");
 
 async function temporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "sesh-ingest-test-"));
-  temporaryDirectories.push(directory);
-  return directory;
+  return temporaryDirectories.create();
 }
 
 function jsonl(...records: unknown[]): string {
@@ -376,46 +375,56 @@ const openCodeTrace = JSON.stringify({
   ],
 });
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories
-      .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
+afterEach(() => temporaryDirectories.cleanup());
+
+function expectToolSession(
+  session: NormalizedSession,
+  sessionId: string,
+  prompt: string,
+  workingDirectory: string,
+  callId: string,
+  toolName: string,
+): void {
+  expect(session.session_id).toBe(sessionId);
+  expect(session.task).toMatchObject({
+    prompt,
+    working_directory: workingDirectory,
+  });
+  expect(session.events.map((event) => event.kind)).toEqual([
+    "user",
+    "assistant",
+    "tool_call",
+    "tool_result",
+    "assistant",
+  ]);
+  expect(session.events[2]).toMatchObject({ call_id: callId, name: toolName });
+  expect(session.outcome.status).toBe("completed");
+}
 
 describe("Ingest", () => {
   test("normalizes a Pi trace into ordered canonical events", () => {
     const session = new Ingest().normalizePi(piTrace, "/traces/pi.jsonl");
 
     expect(session.schema_version).toBe("sesh.session.v1");
-    expect(session.session_id).toBe("pi-session");
+    expectToolSession(
+      session,
+      "pi-session",
+      "Fix the authentication test",
+      "/work/pi-project",
+      "call-1",
+      "bash",
+    );
     expect(session.source).toMatchObject({
       path: "/traces/pi.jsonl",
       format: "pi",
     });
     expect(session.source.sha256).toHaveLength(64);
     expect(session.source.raw).toBe(piTrace);
-    expect(session.task).toEqual({
-      prompt: "Fix the authentication test",
-      working_directory: "/work/pi-project",
-    });
-    expect(session.events.map((event) => event.kind)).toEqual([
-      "user",
-      "assistant",
-      "tool_call",
-      "tool_result",
-      "assistant",
-    ]);
+
     expect(session.events.map((event) => event.sequence)).toEqual([
       0, 1, 2, 3, 4,
     ]);
-    expect(session.events[2]).toMatchObject({
-      call_id: "call-1",
-      name: "bash",
-      arguments: { command: "bun test auth" },
-    });
-    expect(session.outcome.status).toBe("completed");
+    expect(session.events[2]?.arguments).toEqual({ command: "bun test auth" });
     expect(session.usage).toEqual({
       input_tokens: 30,
       output_tokens: 13,
@@ -565,24 +574,15 @@ describe("Ingest", () => {
       "/traces/claude.jsonl",
     );
 
-    expect(session.session_id).toBe("claude-session");
-    expect(session.task).toEqual({
-      prompt: "Fix the Claude trace",
-      working_directory: "/work/claude-project",
-    });
-    expect(session.events.map((event) => event.kind)).toEqual([
-      "user",
-      "assistant",
-      "tool_call",
-      "tool_result",
-      "assistant",
-    ]);
-    expect(session.events[2]).toMatchObject({
-      call_id: "tool-1",
-      name: "Read",
-      arguments: { file_path: "trace.ts" },
-    });
-    expect(session.outcome.status).toBe("completed");
+    expectToolSession(
+      session,
+      "claude-session",
+      "Fix the Claude trace",
+      "/work/claude-project",
+      "tool-1",
+      "Read",
+    );
+    expect(session.events[2]?.arguments).toEqual({ file_path: "trace.ts" });
     expect(session.usage).toEqual({
       input_tokens: 50,
       output_tokens: 13,
@@ -675,30 +675,21 @@ describe("Ingest", () => {
       "/traces/opencode-session.json",
     );
 
-    expect(session.session_id).toBe("opencode-session");
-    expect(session.task).toEqual({
-      prompt: "Fix OpenCode",
-      working_directory: "/work/opencode-project",
-    });
-    expect(session.events.map((event) => event.kind)).toEqual([
-      "user",
-      "assistant",
-      "tool_call",
-      "tool_result",
-      "assistant",
-    ]);
-    expect(session.events[2]).toMatchObject({
-      call_id: "call-1",
-      name: "read",
-      arguments: { path: "trace.ts" },
-    });
+    expectToolSession(
+      session,
+      "opencode-session",
+      "Fix OpenCode",
+      "/work/opencode-project",
+      "call-1",
+      "read",
+    );
+    expect(session.events[2]?.arguments).toEqual({ path: "trace.ts" });
     expect(session.events[3]).toMatchObject({
       call_id: "call-1",
       name: "read",
       content: "trace contents",
       error: false,
     });
-    expect(session.outcome.status).toBe("completed");
     expect(session.usage).toEqual({
       input_tokens: 100,
       output_tokens: 20,

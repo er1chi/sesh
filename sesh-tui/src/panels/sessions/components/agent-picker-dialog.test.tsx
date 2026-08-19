@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import type { PromptContext } from "@tuiparts/dialog/solid";
+import { TestRenderFixture } from "../utils/test-render";
 import { AgentPickerDialog } from "./agent-picker-dialog";
 
-let testSetup: Awaited<ReturnType<typeof testRender>> | undefined;
+const renderFixture = new TestRenderFixture();
 
-afterEach(() => {
-  testSetup?.renderer.destroy();
-  testSetup = undefined;
-});
+afterEach(() => renderFixture.destroy());
 
 describe("AgentPickerDialog", () => {
   test("initially selects the agent that created the session", async () => {
@@ -17,7 +15,7 @@ describe("AgentPickerDialog", () => {
       dismiss: () => undefined,
       resolve: () => undefined,
     };
-    testSetup = await testRender(
+    const testSetup = await testRender(
       () => (
         <AgentPickerDialog
           agents={["codex", "cursor", "pi"]}
@@ -27,6 +25,7 @@ describe("AgentPickerDialog", () => {
       ),
       { width: 30, height: 7 },
     );
+    renderFixture.track(testSetup);
     await testSetup.renderOnce();
 
     const frame = testSetup.captureCharFrame();

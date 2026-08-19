@@ -1,10 +1,10 @@
-import { type } from "arktype";
 import {
+  decodeJson,
   jsonRecord,
-  jsonValue,
   type JsonRecord,
   type JsonValue,
-} from "./types";
+} from "@/utils/json";
+import { type } from "arktype";
 
 const nonEmptyString = type("string > 0");
 
@@ -87,14 +87,8 @@ function recordsFromJsonLines(content: string): JsonRecord[] {
   const records: JsonRecord[] = [];
   for (const line of content.split("\n")) {
     if (!line.trim()) continue;
-    try {
-      const value = jsonValue(JSON.parse(line));
-      if (!(value instanceof type.errors) && jsonRecord.allows(value)) {
-        records.push(value);
-      }
-    } catch {
-      // A partial final line is expected when only a prefix was read.
-    }
+    const value = decodeJson(line);
+    if (jsonRecord.allows(value)) records.push(value);
   }
   return records;
 }
@@ -117,12 +111,8 @@ function recordsFromTracePrefix(
 ): JsonRecord[] {
   let records: JsonRecord[] = [];
   if (completeJsonDocument) {
-    try {
-      const value = jsonValue(JSON.parse(content));
-      records = value instanceof type.errors ? [] : recordsFromJson(value);
-    } catch {
-      records = [];
-    }
+    const value = decodeJson(content);
+    records = value === undefined ? [] : recordsFromJson(value);
   }
   return records.length > 0 ? records : recordsFromJsonLines(content);
 }

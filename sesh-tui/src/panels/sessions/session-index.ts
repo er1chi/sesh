@@ -1,6 +1,7 @@
 import { inspectTrace, traceAdapterForPath } from "@/modules/ingest/adapters";
 import { isTraceAgent, type TraceAgent } from "@/modules/traces/types";
 import { colors, type Session } from "@/types";
+import { decodeJson } from "@/utils/json";
 import { FileFinder, type FileItem, type GrepMatch } from "@ff-labs/fff-bun";
 import { mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -206,12 +207,7 @@ export class SessionIndex {
   }
 
   private isCompleteJson(content: string): boolean {
-    try {
-      JSON.parse(content);
-      return true;
-    } catch {
-      return false;
-    }
+    return decodeJson(content) !== undefined;
   }
 
   private isTracePath(relativePath: string): boolean {

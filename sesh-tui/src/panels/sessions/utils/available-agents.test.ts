@@ -1,24 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { TemporaryDirectories } from "@/utils/test-fixtures";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   discoverAvailableAgents,
   hostDirectoryFromRelativePath,
 } from "./available-agents";
 
-let temporaryRoot: string | undefined;
+const temporaryDirectories = new TemporaryDirectories("sesh-agents-");
 
-afterEach(async () => {
-  if (temporaryRoot) {
-    await rm(temporaryRoot, { recursive: true, force: true });
-    temporaryRoot = undefined;
-  }
-});
+afterEach(() => temporaryDirectories.cleanup());
 
 describe("discoverAvailableAgents", () => {
   test("returns sorted agent directory names for a host", async () => {
-    temporaryRoot = await mkdtemp(join(tmpdir(), "sesh-agents-"));
+    const temporaryRoot = await temporaryDirectories.create();
     const hostRoot = join(temporaryRoot, "work");
     await Promise.all([
       mkdir(join(hostRoot, "pi"), { recursive: true }),
@@ -37,7 +32,7 @@ describe("discoverAvailableAgents", () => {
   });
 
   test("returns an empty list when the host directory is absent", async () => {
-    temporaryRoot = await mkdtemp(join(tmpdir(), "sesh-agents-"));
+    const temporaryRoot = await temporaryDirectories.create();
 
     expect(await discoverAvailableAgents(temporaryRoot, "missing")).toEqual([]);
   });

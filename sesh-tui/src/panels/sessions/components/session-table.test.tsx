@@ -1,39 +1,42 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
+import { TestRenderFixture } from "../utils/test-render";
 import { SessionRow } from "./session-row";
 import { SessionTableHeader } from "./session-table-header";
 
-let testSetup: Awaited<ReturnType<typeof testRender>> | undefined;
+const renderFixture = new TestRenderFixture();
 
-afterEach(() => {
-  testSetup?.renderer.destroy();
-  testSetup = undefined;
-});
+afterEach(() => renderFixture.destroy());
+
+async function renderTable(
+  content: Parameters<typeof testRender>[0],
+): Promise<string> {
+  const setup = await testRender(content, { width: 100, height: 2 });
+  renderFixture.track(setup);
+  await setup.renderOnce();
+  return setup.captureCharFrame();
+}
 
 describe("session table layout", () => {
   test("aligns headers with row columns", async () => {
-    testSetup = await testRender(
-      () => (
-        <box width={100} height={2} flexDirection="column">
-          <SessionTableHeader />
-          <SessionRow
-            agent="pi"
-            color="#ffffff"
-            title="Example session"
-            source="local"
-            age="1m"
-            turns="1"
-            tracePath="trace.jsonl"
-            relativePath="trace.jsonl"
-            updatedAt={0}
-          />
-        </box>
-      ),
-      { width: 100, height: 2 },
-    );
-    await testSetup.renderOnce();
+    const frame = await renderTable(() => (
+      <box width={100} height={2} flexDirection="column">
+        <SessionTableHeader />
+        <SessionRow
+          agent="pi"
+          color="#ffffff"
+          title="Example session"
+          source="local"
+          age="1m"
+          turns="1"
+          tracePath="trace.jsonl"
+          relativePath="trace.jsonl"
+          updatedAt={0}
+        />
+      </box>
+    ));
 
-    const [header = "", row = ""] = testSetup.captureCharFrame().split("\n");
+    const [header = "", row = ""] = frame.split("\n");
     expect(header.indexOf("AGENT")).toBe(row.indexOf("pi"));
     expect(header.indexOf("SESSION")).toBe(row.indexOf("Example session"));
     expect(header.indexOf("SOURCE")).toBe(row.indexOf("local"));
@@ -51,23 +54,17 @@ describe("session table layout", () => {
       relativePath: "trace.jsonl",
       updatedAt: 0,
     };
-    testSetup = await testRender(
-      () => (
-        <box width={100} height={2} flexDirection="column">
-          <SessionRow {...session} title="Short title" />
-          <SessionRow
-            {...session}
-            title={`Long title ${"with more content ".repeat(12)}`}
-          />
-        </box>
-      ),
-      { width: 100, height: 2 },
-    );
-    await testSetup.renderOnce();
+    const frame = await renderTable(() => (
+      <box width={100} height={2} flexDirection="column">
+        <SessionRow {...session} title="Short title" />
+        <SessionRow
+          {...session}
+          title={`Long title ${"with more content ".repeat(12)}`}
+        />
+      </box>
+    ));
 
-    const [shortRow = "", longRow = ""] = testSetup
-      .captureCharFrame()
-      .split("\n");
+    const [shortRow = "", longRow = ""] = frame.split("\n");
     expect(longRow.indexOf("pi")).toBe(shortRow.indexOf("pi"));
     expect(longRow.indexOf("Long title")).toBe(shortRow.indexOf("Short title"));
     expect(longRow.indexOf("local")).toBe(shortRow.indexOf("local"));
