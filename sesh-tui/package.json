@@ -4,6 +4,7 @@
   "type": "module",
   "module": "index.ts",
   "scripts": {
+    "lint": "oxlint --deny-warnings index.tsx src",
     "start": "bun run index.tsx"
   },
   "dependencies": {
@@ -18,7 +19,9 @@
     "solid-js": "^1.9.14"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@oxlint/plugins": "1.79.0",
+    "@types/bun": "latest",
+    "oxlint": "1.79.0"
   },
   "peerDependencies": {
     "typescript": "^7"

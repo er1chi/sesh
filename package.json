@@ -3,7 +3,7 @@
   "scripts": {
     "format": "oxfmt sesh-tui/index.tsx sesh-tui/src",
     "format:check": "oxfmt --check sesh-tui/index.tsx sesh-tui/src",
-    "lint:code": "oxlint --deny-warnings sesh-tui/index.tsx sesh-tui/src",
+    "lint:code": "cd sesh-tui && bun run lint",
     "lint:staged": "lint-staged",
     "lint": "bun run format:check && bun run lint:code",
     "test": "cd sesh-tui && bun test",
@@ -12,13 +12,12 @@
   "devDependencies": {
     "husky": "9.1.7",
     "lint-staged": "17.2.0",
-    "oxfmt": "0.61.0",
-    "oxlint": "1.76.0"
+    "oxfmt": "0.61.0"
   },
   "lint-staged": {
-    "sesh-tui/**/*.{js,jsx,ts,tsx}": [
+    "sesh-tui/{index.tsx,src/**/*.{js,jsx,ts,tsx}}": [
       "oxfmt --write",
-      "oxlint --deny-warnings"
+      "cd sesh-tui && bunx oxlint --deny-warnings"
     ],
     "*.{json,jsonc}": "oxfmt --write",
     "sesh-tui/*.{json,jsonc}": "oxfmt --write"
