@@ -6,11 +6,13 @@
     "lint:code": "cd sesh-tui && bun run lint",
     "lint:staged": "lint-staged",
     "lint": "bun run format:check && bun run lint:code",
+    "duplication": "jscpd --config .jscpd.json",
     "test": "cd sesh-tui && bun test",
     "prepare": "husky"
   },
   "devDependencies": {
     "husky": "9.1.7",
+    "jscpd": "5",
     "lint-staged": "17.2.0",
     "oxfmt": "0.61.0"
   },

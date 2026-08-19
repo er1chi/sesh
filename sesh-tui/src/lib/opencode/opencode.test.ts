@@ -48,15 +48,13 @@ describe("Opencode", () => {
   });
 
   test("exports a session as JSON", async () => {
-    const commands: string[][] = [];
     const runner = async (command: string[]) => {
-      commands.push(command);
+      expect(command).toEqual(["opencode", "export", "ses_one"]);
       return { stdout: '{"info":{"id":"ses_one"}}\n', stderr: "", exitCode: 0 };
     };
 
     const output = await new Opencode(runner).exportSession("ses_one");
 
     expect(output).toBe('{"info":{"id":"ses_one"}}\n');
-    expect(commands).toEqual([["opencode", "export", "ses_one"]]);
   });
 });
