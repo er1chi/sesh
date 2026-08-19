@@ -240,6 +240,16 @@ describe("Traces", () => {
       name: "sessions",
     });
     expect(commands.every((command) => command[0] === "ssh")).toBe(true);
+    const controlPath = commands[0]
+      ?.find((part) => part.startsWith("ControlPath="))
+      ?.slice("ControlPath=".length);
+    expect(controlPath).toBeDefined();
+    expect(
+      commands
+        .slice(0, 3)
+        .every((command) => command.includes(`ControlPath=${controlPath}`)),
+    ).toBe(true);
+    expect(commands[3]).toContain(controlPath!);
     expect(commands[1]).toContain("work");
     expect(commands[1]?.at(-1)).toContain('exec "$SHELL" -lic');
     expect(
@@ -290,7 +300,17 @@ describe("Traces", () => {
       "ssh",
       "rsync",
       "ssh",
+      "ssh",
     ]);
+    const controlPath = commands[0]
+      ?.find((part) => part.startsWith("ControlPath="))
+      ?.slice("ControlPath=".length);
+    expect(controlPath).toBeDefined();
+    expect(
+      commands[1]?.find((part) => part.includes("ControlPath=")),
+    ).toContain(controlPath);
+    expect(commands[2]).toContain(`ControlPath=${controlPath}`);
+    expect(commands[3]).toContain(controlPath!);
     expect(commands[1]).toContain("work:~/.claude/projects/");
   });
 });

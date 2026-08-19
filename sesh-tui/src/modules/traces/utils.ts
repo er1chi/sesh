@@ -35,12 +35,25 @@ export const runCommand: CommandRunner = async (
   return { stdout: output, stderr: errorOutput, exitCode };
 };
 
-export function sshOptions(hasPassphrase: boolean): string[] {
+export function sshOptions(
+  hasPassphrase: boolean,
+  controlPath?: string,
+): string[] {
   return [
     "-o",
     `BatchMode=${hasPassphrase ? "no" : "yes"}`,
     "-o",
     "ConnectTimeout=10",
+    ...(controlPath
+      ? [
+          "-o",
+          "ControlMaster=auto",
+          "-o",
+          "ControlPersist=60",
+          "-o",
+          `ControlPath=${controlPath}`,
+        ]
+      : []),
   ];
 }
 

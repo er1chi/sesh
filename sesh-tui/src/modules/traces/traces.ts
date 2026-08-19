@@ -1,7 +1,7 @@
 import { Opencode } from "@/lib/opencode/opencode";
 import type { Host } from "@/types";
-import { mkdir, rm, stat } from "node:fs/promises";
-import { homedir } from "node:os";
+import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   traceLocations,
@@ -52,74 +52,82 @@ export class Traces implements ITraces {
     const destination = join(this.mirrorRoot, this.hostDirectory(host));
     await mkdir(destination, { recursive: true });
 
-    return withAskpass(options.passphrase, async (environment) => {
-      const available =
-        host.kind === "local"
-          ? await this.availableLocalLocations()
-          : await this.availableRemoteLocations(
-              host,
-              environment,
-              Boolean(options.passphrase),
-            );
-      const syncedLocations: TraceLocation[] = [];
-
-      for (const location of traceLocations) {
-        const locationDestination = this.destinationFor(host, location);
-        if (!available.has(location.source)) {
-          await rm(locationDestination, { recursive: true, force: true });
-          continue;
-        }
-
-        await mkdir(locationDestination, { recursive: true });
-        const source =
+    return withAskpass(options.passphrase, (environment) =>
+      this.withSshMultiplexing(host, environment, async (controlPath) => {
+        const hasPassphrase = Boolean(options.passphrase);
+        const available =
           host.kind === "local"
-            ? `${join(this.home, location.source)}/`
-            : `${host.name}:~/${location.source}/`;
-        const command = [
-          "rsync",
-          "-a",
-          "--delete",
-          "--delete-excluded",
-          "--partial-dir=.rsync-partial",
-          "--delay-updates",
-          ...location.includes.map((pattern) => `--include=${pattern}`),
-          "--exclude=*",
-        ];
-        if (host.kind === "ssh") {
-          command.push(
-            "--compress",
-            "-e",
-            `ssh ${sshOptions(Boolean(options.passphrase)).join(" ")}`,
-          );
+            ? await this.availableLocalLocations()
+            : await this.availableRemoteLocations(
+                host,
+                environment,
+                hasPassphrase,
+                controlPath,
+              );
+        const syncedLocations: TraceLocation[] = [];
+
+        for (const location of traceLocations) {
+          const locationDestination = this.destinationFor(host, location);
+          if (!available.has(location.source)) {
+            await rm(locationDestination, { recursive: true, force: true });
+            continue;
+          }
+
+          await mkdir(locationDestination, { recursive: true });
+          const source =
+            host.kind === "local"
+              ? `${join(this.home, location.source)}/`
+              : `${host.name}:~/${location.source}/`;
+          const command = [
+            "rsync",
+            "-a",
+            "--delete",
+            "--delete-excluded",
+            "--partial-dir=.rsync-partial",
+            "--delay-updates",
+            ...location.includes.map((pattern) => `--include=${pattern}`),
+            "--exclude=*",
+          ];
+          if (host.kind === "ssh") {
+            command.push(
+              "--compress",
+              "-e",
+              this.shellCommand([
+                "ssh",
+                ...sshOptions(hasPassphrase, controlPath),
+              ]),
+            );
+          }
+          command.push(source, `${locationDestination}/`);
+
+          const result = await this.runner(command, environment);
+          if (result.exitCode !== 0) throw commandError(command, result);
+          syncedLocations.push(location);
         }
-        command.push(source, `${locationDestination}/`);
 
-        const result = await this.runner(command, environment);
-        if (result.exitCode !== 0) throw commandError(command, result);
-        syncedLocations.push(location);
-      }
+        const openCodeResult = await new OpencodeSync({
+          hostRoot: destination,
+          client: new Opencode(
+            this.opencodeRunner(host, environment, hasPassphrase, controlPath),
+          ),
+        }).sync();
+        if (
+          openCodeResult.status === "synced" ||
+          openCodeResult.status === "unchanged"
+        ) {
+          syncedLocations.push({ agent: "opencode", name: "sessions" });
+        }
 
-      const openCodeResult = await new OpencodeSync({
-        hostRoot: destination,
-        client: new Opencode(
-          this.opencodeRunner(host, environment, Boolean(options.passphrase)),
-        ),
-      }).sync();
-      if (
-        openCodeResult.status === "synced" ||
-        openCodeResult.status === "unchanged"
-      ) {
-        syncedLocations.push({ agent: "opencode", name: "sessions" });
-      }
-
-      return { host, destination, syncedLocations };
-    });
+        return { host, destination, syncedLocations };
+      }),
+    );
   }
 
   private opencodeRunner(
     host: Host,
     environment: Record<string, string>,
     hasPassphrase: boolean,
+    controlPath?: string,
   ): CommandRunner {
     if (host.kind === "local") {
       return (command) => this.runner(command, environment);
@@ -129,7 +137,7 @@ export class Traces implements ITraces {
       this.runner(
         [
           "ssh",
-          ...sshOptions(hasPassphrase),
+          ...sshOptions(hasPassphrase, controlPath),
           host.name,
           `exec "$SHELL" -lic ${this.shellQuote(
             command.map((part) => this.shellQuote(part)).join(" "),
@@ -137,6 +145,26 @@ export class Traces implements ITraces {
         ],
         environment,
       );
+  }
+
+  private async withSshMultiplexing<T>(
+    host: Host,
+    environment: Record<string, string>,
+    operation: (controlPath?: string) => Promise<T>,
+  ): Promise<T> {
+    if (host.kind === "local") return operation();
+
+    const directory = await mkdtemp(join(tmpdir(), "sesh-ssh-"));
+    const controlPath = join(directory, "control");
+    try {
+      return await operation(controlPath);
+    } finally {
+      await this.runner(
+        ["ssh", "-S", controlPath, "-O", "exit", host.name],
+        environment,
+      ).catch(() => undefined);
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 
   private hostDirectory(host: Host): string {
@@ -171,18 +199,23 @@ export class Traces implements ITraces {
     host: Host,
     environment: Record<string, string>,
     hasPassphrase: boolean,
+    controlPath?: string,
   ): Promise<Set<string>> {
     const paths = traceLocations.map((location) => location.source);
     const commandText = `for path in ${paths.map((path) => this.shellQuote(path)).join(" ")}; do if [ -d "$HOME/$path" ]; then printf '%s\\n' "$path"; fi; done`;
     const command = [
       "ssh",
-      ...sshOptions(hasPassphrase),
+      ...sshOptions(hasPassphrase, controlPath),
       host.name,
       commandText,
     ];
     const result = await this.runner(command, environment);
     if (result.exitCode !== 0) throw commandError(command, result);
     return new Set(result.stdout.split(/\r?\n/).filter(Boolean));
+  }
+
+  private shellCommand(command: string[]): string {
+    return command.map((part) => this.shellQuote(part)).join(" ");
   }
 
   private shellQuote(value: string): string {
