@@ -32,7 +32,7 @@ interface HostBlock {
   end: number;
 }
 
-export interface ISshConfig {
+interface ISshConfig {
   create(host: Host): Promise<void>;
   update(hostName: string, host: Host): Promise<void>;
   delete(hostName: string): Promise<void>;

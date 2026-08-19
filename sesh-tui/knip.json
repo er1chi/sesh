@@ -1,0 +1,9 @@
+{
+  "entry": ["src/**/*.test.{ts,tsx}", "tools/oxlint/anti-slop/effect/index.ts"],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "tests/**/*.ts",
+    "tools/oxlint/anti-slop/**/*.ts"
+  ],
+  "ignoreDependencies": ["react"]
+}

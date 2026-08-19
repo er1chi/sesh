@@ -21,7 +21,7 @@ export interface TracesOptions {
   runner?: CommandRunner;
 }
 
-export interface ITraces {
+interface ITraces {
   syncHost(host: Host, options?: TraceSyncOptions): Promise<TraceSyncResult>;
 }
 

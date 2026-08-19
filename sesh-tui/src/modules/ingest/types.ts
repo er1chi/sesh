@@ -48,11 +48,7 @@ export interface NormalizedUsage {
   cost?: number;
 }
 
-export type NormalizedOutcomeStatus =
-  | "completed"
-  | "failed"
-  | "aborted"
-  | "truncated";
+type NormalizedOutcomeStatus = "completed" | "failed" | "aborted" | "truncated";
 
 export interface NormalizedSession {
   schema_version: typeof SCHEMA_VERSION;

@@ -14,20 +14,6 @@ import type {
   NormalizedSession,
 } from "./types";
 
-export type {
-  I_Ingest,
-  IngestAgent,
-  IngestError,
-  IngestOptions,
-  IngestResult,
-  NormalizedAttachment,
-  NormalizedEvent,
-  NormalizedEventKind,
-  NormalizedOutcomeStatus,
-  NormalizedSession,
-  NormalizedUsage,
-} from "./types";
-
 export class Ingest implements I_Ingest {
   private readonly root: string;
   private readonly outputPath: string;

@@ -1,12 +1,6 @@
 import type { Host } from "@/types";
 
-export const traceAgents = [
-  "pi",
-  "claude",
-  "codex",
-  "cursor",
-  "opencode",
-] as const;
+const traceAgents = ["pi", "claude", "codex", "cursor", "opencode"] as const;
 
 export type TraceAgent = (typeof traceAgents)[number];
 

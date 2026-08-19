@@ -67,7 +67,7 @@ export interface OpencodeSyncResult {
   total: number;
 }
 
-export interface IOpencodeSync {
+interface IOpencodeSync {
   sync(): Promise<OpencodeSyncResult>;
 }
 

@@ -17,11 +17,11 @@ export function useHostDisplay(host: () => Host): HostDisplay {
   };
 }
 
-export function displayHostName(host: Host, config: AppConfigStore): string {
+function displayHostName(host: Host, config: AppConfigStore): string {
   return config.displayNetworkAddress(host.name);
 }
 
-export function displayHostDetail(host: Host, config: AppConfigStore): string {
+function displayHostDetail(host: Host, config: AppConfigStore): string {
   if (!host.address) return host.detail;
 
   return host.detail.replace(

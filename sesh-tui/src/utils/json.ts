@@ -1,6 +1,6 @@
 import { type } from "arktype";
 
-export const jsonValue = type("string | number | boolean | null | object.json");
+const jsonValue = type("string | number | boolean | null | object.json");
 export const jsonRecord = type({
   "[string]": "string | number | boolean | null | object.json",
 }).narrow((value) => !Array.isArray(value));

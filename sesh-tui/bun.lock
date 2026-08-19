@@ -9,7 +9,6 @@
         "@opentui/keymap": "^0.4.5",
         "@opentui/solid": "^0.4.5",
         "@tuiparts/dialog": "./vendor/tuiparts-dialog",
-        "@tuiparts/solid": "0.0.3",
         "@tuiparts/toast": "./vendor/tuiparts-toast",
         "arktype": "2.2.3",
         "solid-js": "^1.9.14",
@@ -177,11 +176,7 @@
 
     "@oxlint/plugins": ["@oxlint/plugins@1.79.0", "", {}, "sha512-S0uyoxakDINJ4DPgqxGlEEvrdSMeQb7Z2lKVjxoY2gwsbZbfg2Xr8Klfeo5ZeraHmmdBCELFUHkSe6KEmBpMvg=="],
 
-    "@tuiparts/core": ["@tuiparts/core@0.0.3", "", { "peerDependencies": { "@opentui/core": "^0.4.3" } }, "sha512-joQWPv5Y/SX2IxFBEfBXgXdZPQ+TLaWl7lP4fPPDY22ISU7QraJrpiC9B89QtTOl7bAa4XEMtbAiHW1icMYgzw=="],
-
     "@tuiparts/dialog": ["@tuiparts/dialog@file:vendor/tuiparts-dialog", { "peerDependencies": { "@opentui/core": "^0.4.3", "@opentui/solid": "^0.4.3" } }],
-
-    "@tuiparts/solid": ["@tuiparts/solid@0.0.3", "", { "dependencies": { "@tuiparts/core": "^0.0.3" }, "peerDependencies": { "@opentui/core": "^0.4.3", "@opentui/solid": "^0.4.3", "solid-js": "1.9.12" } }, "sha512-iUxMWuwNC1qd8IqnMoSOMXAhmy7CH/WPTuBqaRzgY9/dxlOc4fB++NJAkUGfrQEbKjPZdArO+XeJeh0LXa4kyw=="],
 
     "@tuiparts/toast": ["@tuiparts/toast@file:vendor/tuiparts-toast", { "peerDependencies": { "@opentui/core": "^0.4.3", "@opentui/solid": "^0.4.3", "solid-js": "^1.9.12" } }],
 

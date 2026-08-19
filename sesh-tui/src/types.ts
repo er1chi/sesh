@@ -38,7 +38,7 @@ export function hostKey(host: Host): string {
   return `${host.kind}:${host.name}`;
 }
 
-export interface SessionSearchMatch {
+interface SessionSearchMatch {
   lineNumber: number;
   lineContent: string;
   matchRanges: [number, number][];
