@@ -9,7 +9,9 @@ import { createMessageSearchPreview } from "./utils/search-highlight";
 import { readFileUpTo, readLineAt } from "./utils/trace-line";
 
 const FILE_PAGE_SIZE = 10_000;
-const SEARCH_PAGE_SIZE = 2_000;
+const SEARCH_PAGE_SIZE = 100;
+const MAX_MATCHES_PER_FILE = 5;
+const SEARCH_EXCLUSIONS = "!sessions.jsonl";
 const MAX_TRACE_SIZE = 2 * 1024 * 1024 * 1024;
 const agentColors = {
   pi: colors.blue,
@@ -78,7 +80,7 @@ export class SessionIndex {
   search(search: string, allSessions: Session[]): Session[] {
     const grepOptions = {
       maxFileSize: MAX_TRACE_SIZE,
-      maxMatchesPerFile: 200,
+      maxMatchesPerFile: MAX_MATCHES_PER_FILE,
       pageSize: SEARCH_PAGE_SIZE,
       smartCase: true,
       timeBudgetMs: 150,
@@ -143,7 +145,8 @@ export class SessionIndex {
       return [...matches.values()];
     };
 
-    let result = this.finder.grep(search, {
+    const indexedSearch = `${search} ${SEARCH_EXCLUSIONS}`;
+    let result = this.finder.grep(indexedSearch, {
       ...grepOptions,
       mode: "plain",
     });
@@ -151,7 +154,7 @@ export class SessionIndex {
 
     let sessions = sessionsFromMatches(result.value.items);
     if (sessions.length === 0) {
-      result = this.finder.grep(search, {
+      result = this.finder.grep(indexedSearch, {
         ...grepOptions,
         mode: "fuzzy",
       });
