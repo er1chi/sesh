@@ -1,4 +1,5 @@
 import type {
+  JsonValue,
   NormalizationDraft,
   NormalizedEventDraft,
   NormalizedEventKind,
@@ -134,6 +135,7 @@ export class CodexTraceAdapter extends TraceAdapter {
           payload.name,
           payloadType.replace(/_call$/, ""),
         );
+        const status = this.firstString(payload.status);
         if (callId && name) toolNames.set(callId, name);
         events.push({
           kind: "tool_call",
@@ -143,10 +145,7 @@ export class CodexTraceAdapter extends TraceAdapter {
           model: model || undefined,
           timestamp,
           source_id: sourceId,
-          extras:
-            typeof payload.status === "string"
-              ? { status: payload.status }
-              : undefined,
+          extras: status ? { status } : undefined,
         });
         continue;
       }
@@ -209,7 +208,7 @@ export class CodexTraceAdapter extends TraceAdapter {
     return undefined;
   }
 
-  private usage(value: unknown): NormalizedUsage | undefined {
+  private usage(value: JsonValue | undefined): NormalizedUsage | undefined {
     const info = this.record(value);
     const total = this.record(info?.total_token_usage);
     if (!total) return undefined;

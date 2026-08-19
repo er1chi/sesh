@@ -261,18 +261,19 @@ export class SshConfig implements ISshConfig {
     const address = host.hostname ?? host.alias;
     const destination = `${host.user ? `${host.user}@` : ""}${address}${host.port && host.port !== "22" ? `:${host.port}` : ""}`;
 
-    return {
+    const result: Host = {
       kind: "ssh",
       name: host.alias,
       detail: `ssh · ${destination}`,
       count: "—",
       address,
-      ...(host.user ? { username: host.user } : {}),
-      ...(host.port ? { port: Number(host.port) } : {}),
-      ...(host.identityFiles.length > 0
-        ? { identityFiles: host.identityFiles }
-        : {}),
     };
+    if (host.user) result.username = host.user;
+    if (host.port) result.port = Number(host.port);
+    if (host.identityFiles.length > 0) {
+      result.identityFiles = host.identityFiles;
+    }
+    return result;
   }
 
   private parseHosts(directives: Directive[]): Host[] {

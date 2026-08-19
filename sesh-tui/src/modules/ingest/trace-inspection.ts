@@ -1,24 +1,25 @@
 import { type } from "arktype";
+import {
+  jsonRecord,
+  jsonValue,
+  type JsonRecord,
+  type JsonValue,
+} from "./types";
 
-const jsonRecord = type({
-  "[string]": "unknown",
-}).narrow((value) => !Array.isArray(value));
-
-type JsonRecord = typeof jsonRecord.infer;
+const nonEmptyString = type("string > 0");
 
 function nestedRecord(record: JsonRecord, key: string): JsonRecord | undefined {
   const value = record[key];
   return jsonRecord.allows(value) ? value : undefined;
 }
 
-function firstString(...values: unknown[]): string | undefined {
-  return values.find(
-    (value): value is string => typeof value === "string" && value.length > 0,
-  );
+function firstString(...values: (JsonValue | undefined)[]): string | undefined {
+  return values.find(nonEmptyString.allows);
 }
 
-function contentText(value: unknown): string {
-  if (typeof value === "string") return value;
+function contentText(value: JsonValue | undefined): string {
+  if (value === undefined) return "";
+  if (nonEmptyString.allows(value)) return value;
   if (Array.isArray(value))
     return value.map(contentText).filter(Boolean).join("\n");
   if (!jsonRecord.allows(value)) return "";
@@ -68,7 +69,7 @@ function textFor(record: JsonRecord): string {
   ).trim();
 }
 
-function recordsFromJson(value: unknown): JsonRecord[] {
+function recordsFromJson(value: JsonValue): JsonRecord[] {
   if (Array.isArray(value)) return value.filter(jsonRecord.allows);
   if (!jsonRecord.allows(value)) return [];
 
@@ -87,8 +88,10 @@ function recordsFromJsonLines(content: string): JsonRecord[] {
   for (const line of content.split("\n")) {
     if (!line.trim()) continue;
     try {
-      const value: unknown = JSON.parse(line);
-      if (jsonRecord.allows(value)) records.push(value);
+      const value = jsonValue(JSON.parse(line));
+      if (!(value instanceof type.errors) && jsonRecord.allows(value)) {
+        records.push(value);
+      }
     } catch {
       // A partial final line is expected when only a prefix was read.
     }
@@ -115,7 +118,8 @@ function recordsFromTracePrefix(
   let records: JsonRecord[] = [];
   if (completeJsonDocument) {
     try {
-      records = recordsFromJson(JSON.parse(content));
+      const value = jsonValue(JSON.parse(content));
+      records = value instanceof type.errors ? [] : recordsFromJson(value);
     } catch {
       records = [];
     }

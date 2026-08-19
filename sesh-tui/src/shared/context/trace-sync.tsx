@@ -49,13 +49,13 @@ export function TraceSyncProvider(props: ParentProps) {
         setRevision((value) => value + 1);
         return result;
       })
-      .catch((error: unknown) => {
-        console.log(error);
+      .catch((cause: unknown) => {
+        console.log(cause);
         setErrors((currentErrors) => ({
           ...currentErrors,
-          [key]: error instanceof Error ? error.message : String(error),
+          [key]: cause instanceof Error ? cause.message : String(cause),
         }));
-        throw error;
+        throw cause;
       })
       .finally(() => {
         inFlight.delete(key);

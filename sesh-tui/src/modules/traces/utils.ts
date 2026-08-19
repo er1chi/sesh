@@ -4,9 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandResult, CommandRunner } from "./types";
 
-function processEnvironment(
-  overrides: Record<string, string> = {},
-): Record<string, string> {
+function processEnvironment(overrides: Record<string, string> = {}) {
   const environment = Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] => entry[1] !== undefined,

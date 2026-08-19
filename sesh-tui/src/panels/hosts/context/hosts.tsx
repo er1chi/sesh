@@ -83,8 +83,8 @@ export function HostsProvider(props: ParentProps) {
   };
 
   onMount(() => {
-    void refreshHosts().catch(async (error: unknown) => {
-      console.log(error);
+    void refreshHosts().catch(async (cause: unknown) => {
+      console.log(cause);
       setHosts([await localHost]);
     });
   });

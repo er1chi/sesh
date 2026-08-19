@@ -1,4 +1,7 @@
+import { type } from "arktype";
+
 const ELLIPSIS = "…";
+const jsonString = type("string");
 const DEFAULT_MAX_CONTENT_BYTES = 160;
 const DEFAULT_CONTEXT_BEFORE_BYTES = 24;
 
@@ -25,8 +28,8 @@ function isUtf8ContinuationByte(byte: number | undefined): boolean {
 
 function decodeJsonFragment(fragment: string): string {
   try {
-    const decoded: unknown = JSON.parse(`"${fragment}"`);
-    return typeof decoded === "string" ? decoded : fragment;
+    const decoded = jsonString(JSON.parse(`"${fragment}"`));
+    return decoded instanceof type.errors ? fragment : decoded;
   } catch {
     return fragment;
   }
@@ -181,17 +184,16 @@ export function createSearchPreview(
   const prefix = hasPrefix ? ELLIPSIS : "";
   const suffix = hasSuffix ? ELLIPSIS : "";
   const prefixBytes = Buffer.byteLength(prefix);
-  const matchRanges = normalizedRanges.flatMap(([rangeStart, rangeEnd]) => {
+  const matchRanges: [number, number][] = [];
+  for (const [rangeStart, rangeEnd] of normalizedRanges) {
     const visibleStart = Math.max(rangeStart, start);
     const visibleEnd = Math.min(rangeEnd, end);
-    if (visibleEnd <= visibleStart) return [];
-    return [
-      [
-        prefixBytes + visibleStart - start,
-        prefixBytes + visibleEnd - start,
-      ] as [number, number],
-    ];
-  });
+    if (visibleEnd <= visibleStart) continue;
+    matchRanges.push([
+      prefixBytes + visibleStart - start,
+      prefixBytes + visibleEnd - start,
+    ]);
+  }
 
   return {
     lineContent: `${prefix}${bytes.subarray(start, end).toString("utf8")}${suffix}`,

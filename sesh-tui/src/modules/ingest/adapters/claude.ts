@@ -1,4 +1,8 @@
-import type { NormalizationDraft, NormalizedEventDraft } from "../types";
+import type {
+  JsonValue,
+  NormalizationDraft,
+  NormalizedEventDraft,
+} from "../types";
 import { TraceAdapter } from "./trace-adapter";
 
 export class ClaudeTraceAdapter extends TraceAdapter {
@@ -26,7 +30,7 @@ export class ClaudeTraceAdapter extends TraceAdapter {
     let version = "";
     let workingDirectory = "";
     let finalStopReason = "";
-    let tools: unknown[] | undefined;
+    let tools: JsonValue[] | undefined;
     const toolNames = new Map<string, string>();
     const usage = {
       input_tokens: 0,
@@ -82,10 +86,11 @@ export class ClaudeTraceAdapter extends TraceAdapter {
       const message = this.record(record.message);
       if (!message) continue;
       const role = this.firstString(message.role, record.type);
+      const messageText = this.firstString(message.content);
       const parts = Array.isArray(message.content)
         ? message.content
-        : typeof message.content === "string"
-          ? [{ type: "text", text: message.content }]
+        : messageText
+          ? [{ type: "text", text: messageText }]
           : [];
 
       if (role === "user") {
@@ -93,10 +98,13 @@ export class ClaudeTraceAdapter extends TraceAdapter {
           const part = this.record(partValue);
           if (!part) continue;
           if (part.type === "tool_result") {
+            const partContent = part.content;
             const normalized = this.textAndAttachments(
-              Array.isArray(part.content)
-                ? part.content
-                : [{ type: "text", text: part.content }],
+              Array.isArray(partContent)
+                ? partContent
+                : partContent === undefined
+                  ? []
+                  : [{ type: "text", text: partContent }],
             );
             const callId = this.firstString(part.tool_use_id, part.toolUseId);
             events.push({
@@ -107,8 +115,7 @@ export class ClaudeTraceAdapter extends TraceAdapter {
               attachments: normalized.attachments.length
                 ? normalized.attachments
                 : undefined,
-              error:
-                typeof part.is_error === "boolean" ? part.is_error : undefined,
+              error: this.boolean(part.is_error),
               timestamp,
               source_id: sourceId,
               parent_id: parentId,
@@ -235,7 +242,7 @@ export class ClaudeTraceAdapter extends TraceAdapter {
       cache_write_input_tokens: number;
       total_tokens: number;
     },
-    value: unknown,
+    value: JsonValue | undefined,
   ): boolean {
     const usage = this.record(value);
     if (!usage) return false;

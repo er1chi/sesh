@@ -1,11 +1,24 @@
 import { basename, extname, normalize, sep } from "node:path";
+import { type } from "arktype";
 import { inspectTraceContent, type TraceInspection } from "../trace-inspection";
-import type {
-  IngestAgent,
-  JsonRecord,
-  NormalizationDraft,
-  NormalizedAttachment,
+import {
+  jsonRecord,
+  jsonValue,
+  type IngestAgent,
+  type JsonRecord,
+  type JsonValue,
+  type NormalizationDraft,
+  type NormalizedAttachment,
 } from "../types";
+
+const nonEmptyString = type("string > 0");
+const finiteNumber = type("number").narrow(Number.isFinite);
+const booleanValue = type("boolean");
+
+interface NormalizedContent {
+  text: string;
+  attachments: NormalizedAttachment[];
+}
 
 export abstract class TraceAdapter {
   abstract readonly agent: IngestAgent;
@@ -17,9 +30,13 @@ export abstract class TraceAdapter {
   }
 
   protected parseJsonDocument(content: string, source: string): JsonRecord {
-    let value: unknown;
+    let value: JsonValue;
     try {
-      value = JSON.parse(content);
+      const parsed = jsonValue(JSON.parse(content));
+      if (parsed instanceof type.errors) {
+        throw new Error(`${source} contains invalid JSON`);
+      }
+      value = parsed;
     } catch {
       throw new Error(`${source} contains invalid JSON`);
     }
@@ -35,9 +52,13 @@ export abstract class TraceAdapter {
       const line = lines[index]?.trim();
       if (!line) continue;
 
-      let value: unknown;
+      let value: JsonValue;
       try {
-        value = JSON.parse(line);
+        const parsed = jsonValue(JSON.parse(line));
+        if (parsed instanceof type.errors) {
+          throw new Error(`${source} has invalid JSON at line ${index + 1}`);
+        }
+        value = parsed;
       } catch {
         throw new Error(`${source} has invalid JSON at line ${index + 1}`);
       }
@@ -53,10 +74,7 @@ export abstract class TraceAdapter {
     return records;
   }
 
-  protected textAndAttachments(values: unknown[]): {
-    text: string;
-    attachments: NormalizedAttachment[];
-  } {
+  protected textAndAttachments(values: JsonValue[]): NormalizedContent {
     const texts: string[] = [];
     const attachments: NormalizedAttachment[] = [];
     for (const value of values) {
@@ -86,8 +104,9 @@ export abstract class TraceAdapter {
     return { text: texts.join("\n"), attachments };
   }
 
-  protected contentText(value: unknown): string {
-    if (typeof value === "string") return value;
+  protected contentText(value: JsonValue | undefined): string {
+    if (value === undefined) return "";
+    if (nonEmptyString.allows(value)) return value;
     if (Array.isArray(value)) {
       return value
         .map((part) => this.contentText(part))
@@ -120,16 +139,19 @@ export abstract class TraceAdapter {
     return normalize(path).split(sep);
   }
 
-  protected parseJsonValue(value: unknown): unknown {
-    if (typeof value !== "string") return value;
+  protected parseJsonValue(
+    value: JsonValue | undefined,
+  ): JsonValue | undefined {
+    if (!nonEmptyString.allows(value)) return value;
     try {
-      return JSON.parse(value);
+      const parsed = jsonValue(JSON.parse(value));
+      return parsed instanceof type.errors ? value : parsed;
     } catch {
       return value;
     }
   }
 
-  protected jsonText(value: unknown): string | undefined {
+  protected jsonText(value: JsonValue | undefined): string | undefined {
     if (value === undefined) return undefined;
     try {
       return JSON.stringify(value);
@@ -138,37 +160,36 @@ export abstract class TraceAdapter {
     }
   }
 
-  protected record(value: unknown): JsonRecord | undefined {
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as JsonRecord)
-      : undefined;
+  protected record(value: JsonValue | undefined): JsonRecord | undefined {
+    return jsonRecord.allows(value) ? value : undefined;
   }
 
-  protected firstString(...values: unknown[]): string | undefined {
-    return values.find(
-      (value): value is string => typeof value === "string" && value.length > 0,
-    );
+  protected firstString(
+    ...values: (JsonValue | undefined)[]
+  ): string | undefined {
+    return values.find(nonEmptyString.allows);
   }
 
-  protected firstNumber(...values: unknown[]): number | undefined {
-    return values.find(
-      (value): value is number =>
-        typeof value === "number" && Number.isFinite(value),
-    );
+  protected firstNumber(
+    ...values: (JsonValue | undefined)[]
+  ): number | undefined {
+    return values.find(finiteNumber.allows);
   }
 
-  protected version(value: unknown): string | undefined {
-    if (typeof value === "string" && value.length > 0) return value;
-    return typeof value === "number" && Number.isFinite(value)
-      ? String(value)
-      : undefined;
+  protected boolean(value: JsonValue | undefined): boolean | undefined {
+    return booleanValue.allows(value) ? value : undefined;
   }
 
-  protected timestamp(value: unknown): string | undefined {
-    if (typeof value === "string" && !Number.isNaN(Date.parse(value))) {
+  protected version(value: JsonValue | undefined): string | undefined {
+    if (nonEmptyString.allows(value)) return value;
+    return finiteNumber.allows(value) ? String(value) : undefined;
+  }
+
+  protected timestamp(value: JsonValue | undefined): string | undefined {
+    if (nonEmptyString.allows(value) && !Number.isNaN(Date.parse(value))) {
       return value;
     }
-    if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+    if (!finiteNumber.allows(value)) return undefined;
     const milliseconds = value < 10_000_000_000 ? value * 1_000 : value;
     return new Date(milliseconds).toISOString();
   }

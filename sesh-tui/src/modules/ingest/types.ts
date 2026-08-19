@@ -1,8 +1,15 @@
+import { type } from "arktype";
 import type { TraceAgent } from "../traces/types";
 
 export const SCHEMA_VERSION = "sesh.session.v1" as const;
 
-export type JsonRecord = Record<string, unknown>;
+export const jsonValue = type("string | number | boolean | null | object.json");
+export const jsonRecord = type({
+  "[string]": "string | number | boolean | null | object.json",
+}).narrow((value) => !Array.isArray(value));
+
+export type JsonValue = typeof jsonValue.infer;
+export type JsonRecord = typeof jsonRecord.infer;
 export type IngestAgent = TraceAgent;
 
 export type NormalizedEventKind =
@@ -28,11 +35,11 @@ export interface NormalizedEvent {
   model?: string;
   call_id?: string;
   name?: string;
-  arguments?: unknown;
+  arguments?: JsonValue;
   exit_code?: number;
   error?: boolean;
   attachments?: NormalizedAttachment[];
-  extras?: Record<string, unknown>;
+  extras?: JsonRecord;
 }
 
 export type NormalizedEventDraft = Omit<NormalizedEvent, "sequence">;
@@ -83,7 +90,7 @@ export interface NormalizedSession {
     agent_version?: string;
     model?: string;
     provider?: string;
-    tools?: unknown[];
+    tools?: JsonValue[];
   };
 }
 

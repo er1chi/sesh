@@ -10,13 +10,19 @@ interface CommandResult {
 
 type CommandRunner = (command: string[]) => Promise<CommandResult>;
 
+const jsonValue = type("string | number | boolean | null | object.json");
 const openCodeSessionSummary = type({
   id: "string > 0",
   directory: "string > 0",
   updated: "number.integer & number.safe >= 0",
   "+": "delete",
 });
+const unavailableCause = type({
+  code: "'ENOENT'",
+  "+": "ignore",
+});
 
+type JsonValue = typeof jsonValue.infer;
 export type OpencodeSessionSummary = typeof openCodeSessionSummary.infer;
 
 export interface IOpencode {
@@ -71,9 +77,13 @@ export class Opencode implements IOpencode {
   }
 
   private parseSessions(output: string): OpencodeSessionSummary[] {
-    let value: unknown;
+    let value: JsonValue;
     try {
-      value = JSON.parse(output);
+      const parsed = jsonValue(JSON.parse(output));
+      if (parsed instanceof type.errors) {
+        throw new Error("OpenCode returned invalid session JSON");
+      }
+      value = parsed;
     } catch {
       throw new Error("OpenCode returned invalid session JSON");
     }
@@ -84,7 +94,10 @@ export class Opencode implements IOpencode {
     return value.map((session, index) => this.parseSession(session, index));
   }
 
-  private parseSession(value: unknown, index: number): OpencodeSessionSummary {
+  private parseSession(
+    value: JsonValue,
+    index: number,
+  ): OpencodeSessionSummary {
     const session = openCodeSessionSummary(value);
     if (session instanceof type.errors) {
       throw new Error(`Invalid OpenCode session at index ${index}`);
@@ -93,11 +106,6 @@ export class Opencode implements IOpencode {
   }
 
   private isUnavailableCause(cause: unknown): boolean {
-    return (
-      typeof cause === "object" &&
-      cause !== null &&
-      "code" in cause &&
-      cause.code === "ENOENT"
-    );
+    return unavailableCause.allows(cause);
   }
 }

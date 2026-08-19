@@ -19,16 +19,18 @@ export class NormalizedSessionFinalizer {
       ...event,
     }));
 
-    return {
+    const source: NormalizedSession["source"] = {
+      path: sourcePath,
+      format: agent,
+      sha256: this.sha256(content),
+      raw: content,
+    };
+    if (draft.sourceVersion) source.version = draft.sourceVersion;
+
+    const session: NormalizedSession = {
       schema_version: SCHEMA_VERSION,
       session_id: draft.sessionId,
-      source: {
-        path: sourcePath,
-        format: agent,
-        ...(draft.sourceVersion ? { version: draft.sourceVersion } : {}),
-        sha256: this.sha256(content),
-        raw: content,
-      },
+      source,
       task: {
         ...draft.task,
         prompt:
@@ -36,12 +38,13 @@ export class NormalizedSessionFinalizer {
       },
       events,
       outcome: draft.outcome,
-      ...(draft.usage ? { usage: draft.usage } : {}),
       metadata: {
         ...draft.metadata,
         agent,
       },
     };
+    if (draft.usage) session.usage = draft.usage;
+    return session;
   }
 
   private firstEventContent(

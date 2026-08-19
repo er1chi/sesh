@@ -1,4 +1,8 @@
-import type { NormalizationDraft, NormalizedEventDraft } from "../types";
+import type {
+  JsonValue,
+  NormalizationDraft,
+  NormalizedEventDraft,
+} from "../types";
 import { TraceAdapter } from "./trace-adapter";
 
 export class PiTraceAdapter extends TraceAdapter {
@@ -111,8 +115,7 @@ export class PiTraceAdapter extends TraceAdapter {
             ? normalized.attachments
             : undefined,
           exit_code: this.firstNumber(details?.exitCode, details?.exit_code),
-          error:
-            typeof message.isError === "boolean" ? message.isError : undefined,
+          error: this.boolean(message.isError),
           timestamp,
           source_id: sourceId,
           parent_id: parentId,
@@ -201,7 +204,7 @@ export class PiTraceAdapter extends TraceAdapter {
       total_tokens: number;
       cost: number;
     },
-    value: unknown,
+    value: JsonValue | undefined,
   ): boolean {
     const usage = this.record(value);
     if (!usage) return false;
