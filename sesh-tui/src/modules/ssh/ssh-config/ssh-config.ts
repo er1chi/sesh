@@ -58,14 +58,10 @@ export class SshConfig implements ISshConfig {
       }
 
       const newline = this.newlineFor(config);
-      const separator =
-        config.length === 0
-          ? ""
-          : config.endsWith(`${newline}${newline}`)
-            ? ""
-            : config.endsWith(newline)
-              ? newline
-              : `${newline}${newline}`;
+      let separator = "";
+      if (config.length > 0 && !config.endsWith(`${newline}${newline}`)) {
+        separator = config.endsWith(newline) ? newline : `${newline}${newline}`;
+      }
       const updated = `${config}${separator}${this.serializeHost(host, newline)}${newline}`;
       await this.writeConfig(updated);
     });

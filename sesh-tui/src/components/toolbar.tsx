@@ -26,6 +26,21 @@ export function Toolbar(props: ToolbarProps) {
     setSelectedIndex((index) => wrapIndex(index + direction, CONTROL_COUNT));
   };
 
+  const syncLabel = () => {
+    if (traceSync.isSyncing()) return "… syncing traces";
+    if (isDownloading()) return "… waiting for download";
+    if (Object.keys(traceSync.errors()).length > 0) {
+      return "⚠ retry trace sync";
+    }
+    return "↻ ingest all hosts";
+  };
+
+  const downloadLabel = () => {
+    if (isDownloading()) return "… downloading";
+    if (traceSync.isSyncing()) return "… waiting for sync";
+    return "↓ download all";
+  };
+
   const downloadAll = () => {
     if (isDownloading()) return;
 
@@ -96,25 +111,11 @@ export function Toolbar(props: ToolbarProps) {
         />
         <Button
           focused={props.active && selectedIndex() === 1}
-          label={
-            traceSync.isSyncing()
-              ? "… syncing traces"
-              : isDownloading()
-                ? "… waiting for download"
-                : Object.keys(traceSync.errors()).length > 0
-                  ? "⚠ retry trace sync"
-                  : "↻ ingest all hosts"
-          }
+          label={syncLabel()}
         />
         <Button
           focused={props.active && selectedIndex() === 2}
-          label={
-            isDownloading()
-              ? "… downloading"
-              : traceSync.isSyncing()
-                ? "… waiting for sync"
-                : "↓ download all"
-          }
+          label={downloadLabel()}
         />
         <Button
           focused={props.active && selectedIndex() === 3}

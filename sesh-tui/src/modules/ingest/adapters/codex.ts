@@ -90,10 +90,8 @@ export class CodexTraceAdapter extends TraceAdapter {
             ? normalized.attachments
             : undefined,
           channel:
-            kind === "assistant"
-              ? payload.phase === "final_answer"
-                ? "final"
-                : undefined
+            kind === "assistant" && payload.phase === "final_answer"
+              ? "final"
               : undefined,
           model: kind === "assistant" && model ? model : undefined,
           timestamp,

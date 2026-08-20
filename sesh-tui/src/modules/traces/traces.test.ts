@@ -269,15 +269,13 @@ describe("Traces", () => {
     const commands: string[][] = [];
     const runner = recordingRunner(commands, async (command) => {
       const remoteCommand = command.at(-1) ?? "";
-      return {
-        stdout: remoteCommand.includes("opencode")
-          ? remoteCommand.includes("export")
-            ? JSON.stringify({ info: session })
-            : JSON.stringify([session])
-          : "",
-        stderr: "",
-        exitCode: 0,
-      };
+      let stdout = "";
+      if (remoteCommand.includes("opencode")) {
+        stdout = remoteCommand.includes("export")
+          ? JSON.stringify({ info: session })
+          : JSON.stringify([session]);
+      }
+      return { stdout, stderr: "", exitCode: 0 };
     });
     const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
       remoteHost,

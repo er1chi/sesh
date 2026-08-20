@@ -253,12 +253,9 @@ export abstract class TraceAdapter {
     part: JsonRecord,
     context: EventContext,
   ): NormalizedEventDraft | undefined {
-    const channel =
-      part.type === "thinking"
-        ? "analysis"
-        : part.type === "text"
-          ? "final"
-          : undefined;
+    let channel: "analysis" | "final" | undefined;
+    if (part.type === "thinking") channel = "analysis";
+    if (part.type === "text") channel = "final";
     if (!channel) return undefined;
 
     const content = this.firstString(

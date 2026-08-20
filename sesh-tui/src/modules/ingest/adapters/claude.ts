@@ -82,11 +82,12 @@ export class ClaudeTraceAdapter extends TraceAdapter {
       if (!message) continue;
       const role = this.firstString(message.role, record.type);
       const messageText = this.firstString(message.content);
-      const parts = Array.isArray(message.content)
-        ? message.content
-        : messageText
-          ? [{ type: "text", text: messageText }]
-          : [];
+      let parts: JsonValue[] = [];
+      if (Array.isArray(message.content)) {
+        parts = message.content;
+      } else if (messageText) {
+        parts = [{ type: "text", text: messageText }];
+      }
 
       if (role === "user") {
         for (const partValue of parts) {
@@ -94,13 +95,13 @@ export class ClaudeTraceAdapter extends TraceAdapter {
           if (!part) continue;
           if (part.type === "tool_result") {
             const partContent = part.content;
-            const normalized = this.textAndAttachments(
-              Array.isArray(partContent)
-                ? partContent
-                : partContent === undefined
-                  ? []
-                  : [{ type: "text", text: partContent }],
-            );
+            let contentParts: JsonValue[] = [];
+            if (Array.isArray(partContent)) {
+              contentParts = partContent;
+            } else if (partContent !== undefined) {
+              contentParts = [{ type: "text", text: partContent }];
+            }
+            const normalized = this.textAndAttachments(contentParts);
             const callId = this.firstString(part.tool_use_id, part.toolUseId);
             events.push({
               kind: "tool_result",
