@@ -1,5 +1,4 @@
 // rough implementation of a few methods from official opencode-cli
-
 import { decodeJson, type JsonValue } from "@/utils/json";
 import { type } from "arktype";
 
@@ -24,16 +23,16 @@ const unavailableCause = type({
 
 export type OpencodeSessionSummary = typeof openCodeSessionSummary.infer;
 
-export interface IOpencode {
-  listSessions(): Promise<OpencodeSessionSummary[]>;
-  exportSession(sessionId: string): Promise<string>;
-}
-
 export class OpencodeUnavailableError extends Error {
   constructor(message = "OpenCode is not available") {
     super(message);
     this.name = "OpencodeUnavailableError";
   }
+}
+
+export interface IOpencode {
+  listSessions(): Promise<OpencodeSessionSummary[]>;
+  exportSession(sessionId: string): Promise<string>;
 }
 
 export class Opencode implements IOpencode {
