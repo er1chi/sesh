@@ -1,3 +1,4 @@
+import { errorMessage, notifyError } from "@/shared/errors";
 import { inspectTrace } from "@/modules/ingest/adapters";
 import { useHosts } from "@/panels/hosts/context/hosts";
 import { useTraceSync } from "@/shared/context/trace-sync";
@@ -173,7 +174,9 @@ export function SessionsProvider(props: ParentProps) {
       }
     } catch (cause) {
       if (generation !== requestGeneration) return;
-      setError(cause instanceof Error ? cause.message : String(cause));
+      const message = errorMessage(cause, "Could not search sessions.");
+      setError(message);
+      notifyError(message);
       setSessions([]);
     } finally {
       if (generation === requestGeneration) setIsLoading(false);
@@ -191,7 +194,9 @@ export function SessionsProvider(props: ParentProps) {
       await index.rescan();
       scheduleQuery();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      const message = errorMessage(cause, "Could not refresh sessions.");
+      setError(message);
+      notifyError(message);
     }
   };
 
@@ -202,7 +207,9 @@ export function SessionsProvider(props: ParentProps) {
         stopWatching = index.watch(scheduleQuery);
         await runQuery();
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        const message = errorMessage(cause, "Could not load sessions.");
+        setError(message);
+        notifyError(message);
         setIsLoading(false);
       }
     })();

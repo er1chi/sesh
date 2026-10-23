@@ -1,4 +1,9 @@
-import type { NormalizationDraft, NormalizedEventDraft } from "../types";
+import type {
+  JsonRecord,
+  JsonValue,
+  NormalizationDraft,
+  NormalizedEventDraft,
+} from "../types";
 import { contentEvent } from "./normalized-events";
 import { TraceAdapter } from "./trace-adapter";
 
@@ -30,19 +35,23 @@ export class OpenCodeTraceAdapter extends TraceAdapter {
 
     for (const messageValue of messages) {
       const message = this.record(messageValue);
-      const messageInfo = this.record(message?.info);
-      if (!message || !messageInfo) continue;
-      const role = this.firstString(messageInfo.role);
+      if (!message) continue;
+      const messageInfo = this.record(message.info) ?? message;
+      const role = this.firstString(messageInfo.role, message.type);
       const timestamp = this.timestamp(this.record(messageInfo.time)?.created);
       const messageId = this.firstString(messageInfo.id);
-      const parts = Array.isArray(message.parts) ? message.parts : [];
+      const parts = this.messageParts(message);
       const hasToolUse = parts.some(
         (part) => this.record(part)?.type === "tool",
       );
 
       if (role === "assistant") {
-        model = this.firstString(messageInfo.modelID) ?? model;
-        provider = this.firstString(messageInfo.providerID) ?? provider;
+        const messageModel = this.record(messageInfo.model);
+        model =
+          this.firstString(messageInfo.modelID, messageModel?.id) ?? model;
+        provider =
+          this.firstString(messageInfo.providerID, messageModel?.providerID) ??
+          provider;
         finalFinish = this.firstString(messageInfo.finish) ?? finalFinish;
       }
 
@@ -50,14 +59,16 @@ export class OpenCodeTraceAdapter extends TraceAdapter {
         const part = this.record(partValue);
         if (!part) continue;
         const sourceId = this.firstString(part.id, messageId);
+        const partTime = this.record(part.time);
+        const partTimestamp =
+          this.timestamp(partTime?.start ?? partTime?.created) ?? timestamp;
         const messageEvent =
           role === "user" || role === "assistant"
             ? this.messageTextEvent(part, {
                 role,
                 hasToolUse,
                 model: role === "assistant" && model ? model : undefined,
-                timestamp:
-                  this.timestamp(this.record(part.time)?.start) ?? timestamp,
+                timestamp: partTimestamp,
                 sourceId,
               })
             : undefined;
@@ -72,36 +83,37 @@ export class OpenCodeTraceAdapter extends TraceAdapter {
                 channel: "analysis",
                 content: reasoning,
                 model: model || undefined,
-                timestamp:
-                  this.timestamp(this.record(part.time)?.start) ?? timestamp,
+                timestamp: partTimestamp,
                 sourceId,
               }),
             );
           }
         } else if (part.type === "tool" && role === "assistant") {
           const state = this.record(part.state);
-          const time = this.record(state?.time);
+          const time = this.record(state?.time) ?? this.record(part.time);
           const callId = this.firstString(part.callID, part.id);
-          const name = this.firstString(part.tool);
+          const name = this.firstString(part.tool, part.name);
           events.push({
             kind: "tool_call",
             call_id: callId,
             name,
             arguments: state?.input,
             model: model || undefined,
-            timestamp: this.timestamp(time?.start) ?? timestamp,
+            timestamp:
+              this.timestamp(time?.start ?? time?.created) ?? timestamp,
             source_id: sourceId,
           });
           const status = this.firstString(state?.status);
           if (status === "completed" || status === "error") {
-            const result = state?.output ?? state?.error;
+            const result = state?.output ?? state?.content ?? state?.error;
             events.push({
               kind: "tool_result",
               call_id: callId,
               name,
               content: this.contentText(result) || this.jsonText(result),
               error: status === "error",
-              timestamp: this.timestamp(time?.end) ?? timestamp,
+              timestamp:
+                this.timestamp(time?.end ?? time?.completed) ?? timestamp,
               source_id: sourceId,
             });
           }
@@ -121,7 +133,12 @@ export class OpenCodeTraceAdapter extends TraceAdapter {
     return {
       sessionId,
       sourceVersion: version,
-      task: { working_directory: this.firstString(info.directory) },
+      task: {
+        working_directory: this.firstString(
+          info.directory,
+          this.record(info.location)?.directory,
+        ),
+      },
       events,
       outcome: { status: this.outcome(finalFinish) },
       usage: hasUsage
@@ -144,6 +161,14 @@ export class OpenCodeTraceAdapter extends TraceAdapter {
         provider: provider || undefined,
       },
     };
+  }
+
+  private messageParts(message: JsonRecord): JsonValue[] {
+    if (Array.isArray(message.parts)) return message.parts;
+    if (Array.isArray(message.content)) return message.content;
+    const text = this.firstString(message.text);
+    if (message.type === "user" && text) return [{ type: "text", text }];
+    return [];
   }
 
   private outcome(finish: string): NormalizationDraft["outcome"]["status"] {

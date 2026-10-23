@@ -1,3 +1,4 @@
+import { errorMessage } from "@/shared/errors";
 import { Button } from "@/components/button";
 import { useActiveFocus } from "@/hooks/use-active-focus";
 import { Ingest } from "@/modules/ingest/ingest";
@@ -54,10 +55,8 @@ export function Toolbar(props: ToolbarProps) {
           result.skipped > 0 ? `; skipped ${result.skipped}` : ""
         }.`,
       }),
-      error: {
-        message: "Download failed",
-        description: "Could not normalize the mirrored sessions.",
-      },
+      error: (cause) =>
+        errorMessage(cause, "Could not normalize the mirrored sessions."),
     });
     void operation.catch(() => {});
   };

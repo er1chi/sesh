@@ -60,6 +60,7 @@ function textFor(record: JsonRecord): string {
 
   return contentText(
     record.content ??
+      record.text ??
       record.parts ??
       message?.content ??
       payload?.content ??
@@ -149,6 +150,7 @@ function workingDirectoryFromRecords(
     const workingDirectory = firstString(
       record.cwd,
       info?.directory,
+      info && nestedRecord(info, "location")?.directory,
       payload?.cwd,
       record.workingDirectory,
       payload?.workingDirectory,

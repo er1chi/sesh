@@ -1,3 +1,4 @@
+import { errorMessage, notifyError } from "@/shared/errors";
 import { SshConfig } from "@/modules/ssh/ssh-config/ssh-config";
 import { testSshConnection } from "@/modules/traces/utils";
 import { hostKey, type Host } from "@/types";
@@ -84,7 +85,7 @@ export function HostsProvider(props: ParentProps) {
 
   onMount(() => {
     void refreshHosts().catch(async (cause: unknown) => {
-      console.log(cause);
+      notifyError(cause, "Could not load SSH hosts.");
       setHosts([await localHost]);
     });
   });
@@ -110,10 +111,7 @@ export function HostsProvider(props: ParentProps) {
           message: "Host created",
           description: `Created ${host.name}.`,
         },
-        error: {
-          message: "Create failed",
-          description: `Could not create ${host.name}.`,
-        },
+        error: (cause) => errorMessage(cause, `Could not create ${host.name}.`),
       });
       return operation;
     },
@@ -128,10 +126,7 @@ export function HostsProvider(props: ParentProps) {
           message: "Host updated",
           description: `Updated ${host.name}.`,
         },
-        error: {
-          message: "Update failed",
-          description: `Could not update ${hostName}.`,
-        },
+        error: (cause) => errorMessage(cause, `Could not update ${hostName}.`),
       });
       return operation;
     },
@@ -146,10 +141,7 @@ export function HostsProvider(props: ParentProps) {
           message: "Host deleted",
           description: `Deleted ${hostName}.`,
         },
-        error: {
-          message: "Delete failed",
-          description: `Could not delete ${hostName}.`,
-        },
+        error: (cause) => errorMessage(cause, `Could not delete ${hostName}.`),
       });
       return operation;
     },

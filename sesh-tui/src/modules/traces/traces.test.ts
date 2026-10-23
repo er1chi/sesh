@@ -232,20 +232,19 @@ describe("Traces", () => {
     const mirrorRoot = join(home, "mirror");
     const session = openCodeSession("ses_one", "/Users/alice/work");
     const commands: string[][] = [];
-    const runner = recordingRunner(commands, async (command) => ({
-      stdout:
-        command[1] === "export"
-          ? JSON.stringify({ info: session })
-          : JSON.stringify([session]),
-      stderr: "",
-      exitCode: 0,
-    }));
+    const runner = recordingRunner(commands, async (command) => {
+      let stdout = JSON.stringify([session]);
+      if (command[1] === "--version") stdout = "1.2.0";
+      if (command[1] === "export") stdout = JSON.stringify({ info: session });
+      return { stdout, stderr: "", exitCode: 0 };
+    });
     const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
       localHost,
     );
 
     expectSyncedAgents(result, ["opencode"]);
     expect(commands).toEqual([
+      ["opencode", "--version"],
       ["opencode", "session", "list", "--format", "json"],
       ["opencode", "export", "ses_one"],
     ]);
@@ -271,9 +270,10 @@ describe("Traces", () => {
       const remoteCommand = command.at(-1) ?? "";
       let stdout = "";
       if (remoteCommand.includes("opencode")) {
-        stdout = remoteCommand.includes("export")
-          ? JSON.stringify({ info: session })
-          : JSON.stringify([session]);
+        stdout = JSON.stringify([session]);
+        if (remoteCommand.includes("--version")) stdout = "1.2.0";
+        if (remoteCommand.includes("export"))
+          stdout = JSON.stringify({ info: session });
       }
       return { stdout, stderr: "", exitCode: 0 };
     });
@@ -290,10 +290,10 @@ describe("Traces", () => {
     expect(controlPath).toBeDefined();
     expect(
       commands
-        .slice(0, 3)
+        .slice(0, 4)
         .every((command) => command.includes(`ControlPath=${controlPath}`)),
     ).toBe(true);
-    expect(commands[3]).toContain(controlPath!);
+    expect(commands[4]).toContain(controlPath!);
     expect(commands[1]).toContain("work");
     expect(commands[1]?.at(-1)).toContain('exec "$SHELL" -lic');
     expect(

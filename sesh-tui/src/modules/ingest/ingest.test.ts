@@ -707,6 +707,82 @@ describe("Ingest", () => {
     });
   });
 
+  test("normalizes OpenCode v2 messages and tool results", () => {
+    const content = JSON.stringify({
+      info: { id: "ses_v2", location: { directory: "/work/v2" } },
+      messages: [
+        {
+          id: "user",
+          type: "user",
+          time: { created: 1777406657000 },
+          text: "Fix v2",
+        },
+        {
+          id: "assistant",
+          type: "assistant",
+          time: { created: 1777406658000 },
+          model: { id: "model-v2", providerID: "provider-v2" },
+          finish: "stop",
+          content: [
+            {
+              type: "reasoning",
+              text: "Inspect first.",
+              time: { created: 1777406658001 },
+            },
+            {
+              type: "tool",
+              id: "call-v2",
+              name: "read",
+              time: { created: 1777406658002, completed: 1777406658003 },
+              state: {
+                status: "completed",
+                input: { path: "trace.ts" },
+                content: [{ type: "text", text: "file contents" }],
+              },
+            },
+            { type: "text", text: "Fixed." },
+          ],
+        },
+      ],
+    });
+    const session = new Ingest().normalizeOpenCode(
+      content,
+      "/traces/ses_v2.json",
+    );
+    expect(session.task).toMatchObject({
+      prompt: "Fix v2",
+      working_directory: "/work/v2",
+    });
+    expect(session.events).toMatchObject([
+      { kind: "user", content: "Fix v2" },
+      {
+        kind: "assistant",
+        channel: "analysis",
+        content: "Inspect first.",
+        timestamp: new Date(1777406658001).toISOString(),
+      },
+      {
+        kind: "tool_call",
+        call_id: "call-v2",
+        name: "read",
+        arguments: { path: "trace.ts" },
+      },
+      {
+        kind: "tool_result",
+        call_id: "call-v2",
+        content: "file contents",
+        error: false,
+        timestamp: new Date(1777406658003).toISOString(),
+      },
+      { kind: "assistant", content: "Fixed." },
+    ]);
+    expect(session.outcome.status).toBe("completed");
+    expect(session.metadata).toMatchObject({
+      model: "model-v2",
+      provider: "provider-v2",
+    });
+  });
+
   test("writes all supported traces to one JSONL and reports bad files", async () => {
     const root = await temporaryDirectory();
     const piPath = join(root, "local", "pi", "sessions", "pi.jsonl");

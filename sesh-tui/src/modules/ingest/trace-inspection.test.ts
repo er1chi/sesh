@@ -79,6 +79,21 @@ describe("titleFromTracePrefix", () => {
     expect(titleFromTracePrefix(content, true)).toBe("Explain this repository");
   });
 
+  test("reads OpenCode v2 user text and session locations", () => {
+    const content = JSON.stringify({
+      info: { location: { directory: "/work/v2" } },
+      messages: [
+        { type: "user", text: "Fix v2 compatibility" },
+        { type: "assistant", content: [{ type: "text", text: "Done." }] },
+      ],
+    });
+    expect(metadataFromTracePrefix(content, true)).toEqual({
+      title: "Fix v2 compatibility",
+      workingDirectory: "/work/v2",
+      messages: ["Fix v2 compatibility", "Done."],
+    });
+  });
+
   test("reads OpenCode exports", () => {
     const content = JSON.stringify({
       info: { directory: "/Users/alice/work" },

@@ -1,3 +1,4 @@
+import { errorMessage } from "@/shared/errors";
 import { useActiveFocus } from "@/hooks/use-active-focus";
 import { colors } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
@@ -62,10 +63,8 @@ export function HostsPanel(props: HostsPanelProps) {
         message: "Connected",
         description: `Connected to ${host.name}.`,
       },
-      error: {
-        message: "Connection failed",
-        description: `Could not connect to ${host.name}.`,
-      },
+      error: (cause) =>
+        errorMessage(cause, `Could not connect to ${host.name}.`),
     });
 
     try {

@@ -1,3 +1,4 @@
+import { notifyError } from "@/shared/errors";
 import { Button } from "@/components/button";
 import { useActiveFocus } from "@/hooks/use-active-focus";
 import { colors } from "@/types";
@@ -132,14 +133,30 @@ export function SessionsPanel(props: SessionsPanelProps) {
   useBindings(() => ({
     target: agentPickerControl,
     targetMode: "focus",
-    commands: [{ name: "agent-picker.open", run: () => void chooseAgent() }],
+    commands: [
+      {
+        name: "agent-picker.open",
+        run: () =>
+          void chooseAgent().catch((cause: unknown) =>
+            notifyError(cause, "Could not open the agent picker."),
+          ),
+      },
+    ],
     bindings: [{ key: "return", cmd: "agent-picker.open" }],
   }));
 
   useBindings(() => ({
     target: resumeControl,
     targetMode: "focus",
-    commands: [{ name: "resume.launch", run: () => void launchSession() }],
+    commands: [
+      {
+        name: "resume.launch",
+        run: () =>
+          void launchSession().catch((cause: unknown) =>
+            notifyError(cause, "Could not launch the session."),
+          ),
+      },
+    ],
     bindings: [{ key: "return", cmd: "resume.launch" }],
   }));
 

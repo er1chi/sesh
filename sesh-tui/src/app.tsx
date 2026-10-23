@@ -8,7 +8,6 @@ import { moveInList } from "@/utils/navigation";
 import { reactiveMatcherFromSignal, useBindings } from "@opentui/keymap/solid";
 import { useRenderer } from "@opentui/solid";
 import { useDialogState } from "@tuiparts/dialog/solid";
-import { Toaster } from "@tuiparts/toast/solid";
 import { createEffect, createSignal, onMount } from "solid-js";
 
 const zones: Zone[] = [
@@ -141,7 +140,6 @@ export function App() {
       </box>
 
       <StatusBar zone={zone()} />
-      <Toaster position="top-right" stackingMode="stack" visibleToasts={3} />
     </box>
   );
 }

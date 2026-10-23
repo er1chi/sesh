@@ -1,3 +1,4 @@
+import { errorMessage } from "@/shared/errors";
 import { Traces } from "@/modules/traces/traces";
 import type { TraceSyncResult } from "@/modules/traces/types";
 import { useHosts } from "@/panels/hosts/context/hosts";
@@ -50,10 +51,12 @@ export function TraceSyncProvider(props: ParentProps) {
         return result;
       })
       .catch((cause: unknown) => {
-        console.log(cause);
         setErrors((currentErrors) => ({
           ...currentErrors,
-          [key]: cause instanceof Error ? cause.message : String(cause),
+          [key]: errorMessage(
+            cause,
+            `Could not ingest sessions from ${host.name}.`,
+          ),
         }));
         throw cause;
       })
@@ -68,10 +71,8 @@ export function TraceSyncProvider(props: ParentProps) {
         message: "Sync complete",
         description: `Ingested sessions from ${host.name}.`,
       },
-      error: {
-        message: "Sync failed",
-        description: `Could not ingest sessions from ${host.name}.`,
-      },
+      error: (cause) =>
+        errorMessage(cause, `Could not ingest sessions from ${host.name}.`),
     });
     return sync;
   };
