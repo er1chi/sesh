@@ -113,7 +113,15 @@ export class Opencode implements IOpencode {
   private async execute(command: string[]): Promise<string> {
     let result: CommandResult;
     try {
-      result = await this.runner(command);
+      // OpenCode can exit before piped stdout flushes. Capture on the host so
+      // large JSON responses remain complete for both local and SSH runners.
+      result = await this.runner([
+        "sh",
+        "-c",
+        'umask 077; output=$(mktemp) || exit 1; trap \'rm -f "$output"\' EXIT; "$@" > "$output"; status=$?; cat "$output" || exit; exit "$status"',
+        "sesh-opencode",
+        ...command,
+      ]);
     } catch (cause) {
       if (this.isUnavailableCause(cause)) {
         throw new OpencodeUnavailableError();

@@ -22,7 +22,7 @@ const remoteHost: Host = {
   count: "—",
 };
 const localTraceRunner: CommandRunner = (command, environment) =>
-  command[0] === "opencode"
+  command.includes("opencode")
     ? Promise.resolve({ stdout: "", stderr: "not found", exitCode: 127 })
     : runCommand(command, environment);
 
@@ -92,7 +92,7 @@ describe("Traces", () => {
     });
     const commands: string[][] = [];
     const runner = recordingRunner(commands, async (command) =>
-      command[0] === "opencode"
+      command.includes("opencode")
         ? { stdout: "", stderr: "not found", exitCode: 127 }
         : { stdout: "", stderr: "", exitCode: 0 },
     );
@@ -234,8 +234,9 @@ describe("Traces", () => {
     const commands: string[][] = [];
     const runner = recordingRunner(commands, async (command) => {
       let stdout = JSON.stringify([session]);
-      if (command[1] === "--version") stdout = "1.2.0";
-      if (command[1] === "export") stdout = JSON.stringify({ info: session });
+      if (command.at(-1) === "--version") stdout = "1.2.0";
+      if (command.includes("export"))
+        stdout = JSON.stringify({ info: session });
       return { stdout, stderr: "", exitCode: 0 };
     });
     const result = await new Traces({ home, mirrorRoot, runner }).syncHost(
@@ -243,7 +244,7 @@ describe("Traces", () => {
     );
 
     expectSyncedAgents(result, ["opencode"]);
-    expect(commands).toEqual([
+    expect(commands.map((command) => command.slice(4))).toEqual([
       ["opencode", "--version"],
       ["opencode", "session", "list", "--format", "json"],
       ["opencode", "export", "ses_one"],
