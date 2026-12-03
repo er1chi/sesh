@@ -1,10 +1,6 @@
-import { useAppConfigStore } from "@/shared/context/app-state";
 import { colors, type Host } from "@/types";
 import type { PromptContext } from "@tuiparts/dialog/solid";
-import {
-  displayHostDetail,
-  displayHostName,
-} from "../utils/host-display";
+import { useHostDisplay } from "../utils/host-display";
 import { MaskedInput } from "./masked-input";
 
 export interface ConnectHostResult {
@@ -17,16 +13,14 @@ interface ConnectHostDialogProps {
 }
 
 export function ConnectHostDialog(props: ConnectHostDialogProps) {
-  const appConfig = useAppConfigStore();
-  const hostName = () => displayHostName(props.host, appConfig);
-  const hostDetail = () => displayHostDetail(props.host, appConfig);
+  const hostDisplay = useHostDisplay(() => props.host);
 
   return (
     <box flexDirection="column" gap={1}>
       <text fg={colors.blue}>
-        <strong>Connect to {hostName()}</strong>
+        <strong>Connect to {hostDisplay.name()}</strong>
       </text>
-      <text fg={colors.muted}>{hostDetail()}</text>
+      <text fg={colors.muted}>{hostDisplay.detail()}</text>
 
       <box flexDirection="column">
         <text fg={colors.foreground}>Passphrase (optional)</text>

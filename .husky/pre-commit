@@ -1,0 +1,2 @@
+bun run duplication
+bun run lint:staged

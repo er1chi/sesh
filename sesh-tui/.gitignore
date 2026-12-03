@@ -4,6 +4,8 @@ node_modules
 # output
 out
 dist
+!vendor/tuiparts-dialog/dist/
+!vendor/tuiparts-dialog/dist/**
 *.tgz
 
 # code coverage

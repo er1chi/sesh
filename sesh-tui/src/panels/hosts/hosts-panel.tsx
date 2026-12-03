@@ -1,65 +1,37 @@
+import { errorMessage } from "@/shared/errors";
 import { useActiveFocus } from "@/hooks/use-active-focus";
-import { colors, type Host } from "@/types";
+import { colors } from "@/types";
 import { wrapIndex, type NavigationDirection } from "@/utils/navigation";
 import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { useBindings } from "@opentui/keymap/solid";
 import { useDialog } from "@tuiparts/dialog/solid";
-import { createEffect, createSignal, onMount } from "solid-js";
+import { toast } from "@tuiparts/toast/solid";
+import { For, createEffect, createSignal } from "solid-js";
 import {
   ConnectHostDialog,
   type ConnectHostResult,
 } from "./components/connect-host-dialog";
 import { HostRow } from "./components/host-row";
-import { discoverHosts } from "./discover-hosts";
-
-interface HostListItem extends Host {
-  connected: boolean;
-}
+import { useHosts } from "./context/hosts";
 
 interface HostsPanelProps {
   active: boolean;
   onFocusSessions: () => void;
 }
 
-function withDemoConnectionState(hosts: Host[]): HostListItem[] {
-  let remoteIndex = 0;
-
-  return hosts.map((host) => ({
-    ...host,
-    connected: host.kind === "local" || remoteIndex++ % 2 === 1,
-  }));
-}
-
 export function HostsPanel(props: HostsPanelProps) {
   const dialog = useDialog();
+  const hostsStore = useHosts();
+  const hosts = hostsStore.hosts;
   const [wrapper, setWrapper] = createSignal<BoxRenderable>();
   const [scrollbox, setScrollbox] = createSignal<ScrollBoxRenderable>();
-  const [hosts, setHosts] = createSignal<HostListItem[]>([
-    {
-      kind: "local",
-      name: "local",
-      detail: "local · this machine",
-      count: "—",
-      connected: true,
-    },
-  ]);
   const [selectedIndex, setSelectedIndex] = createSignal(0);
-
-  onMount(() => {
-    void discoverHosts().then((discoveredHosts) => {
-      setHosts(withDemoConnectionState(discoveredHosts));
-      setSelectedIndex((index) =>
-        Math.min(index, Math.max(discoveredHosts.length - 1, 0)),
-      );
-    });
-  });
+  const [connectionError, setConnectionError] = createSignal(false);
 
   const moveSelection = (direction: NavigationDirection) => {
     if (hosts().length === 0) return;
 
-    setSelectedIndex((index) =>
-      wrapIndex(index + direction, hosts().length),
-    );
+    setSelectedIndex((index) => wrapIndex(index + direction, hosts().length));
   };
 
   const activateSelectedHost = async () => {
@@ -67,7 +39,7 @@ export function HostsPanel(props: HostsPanelProps) {
     const host = hosts()[index];
     if (!host) return;
 
-    if (host.connected) {
+    if (hostsStore.isConnected(host)) {
       props.onFocusSessions();
       return;
     }
@@ -84,17 +56,26 @@ export function HostsPanel(props: HostsPanelProps) {
     });
     if (!connection) return;
 
-    setHosts((currentHosts) =>
-      currentHosts.map((currentHost, currentIndex) =>
-        currentIndex === index
-          ? { ...currentHost, connected: true }
-          : currentHost,
-      ),
-    );
+    const connectionPromise = hostsStore.connect(host, connection.passphrase);
+    toast.promise(connectionPromise, {
+      loading: `Connecting to ${host.name}...`,
+      success: {
+        message: "Connected",
+        description: `Connected to ${host.name}.`,
+      },
+      error: (cause) =>
+        errorMessage(cause, `Could not connect to ${host.name}.`),
+    });
 
-    // The dialog restores its saved focus on a timer after closing. Move to
-    // sessions after that restoration so it cannot steal focus back.
-    setTimeout(() => props.onFocusSessions(), 5);
+    try {
+      await connectionPromise;
+      setConnectionError(false);
+      // The dialog restores its saved focus on a timer after closing. Move to
+      // sessions after that restoration so it cannot steal focus back.
+      setTimeout(() => props.onFocusSessions(), 5);
+    } catch {
+      setConnectionError(true);
+    }
   };
 
   useBindings(() => ({
@@ -116,7 +97,8 @@ export function HostsPanel(props: HostsPanelProps) {
   useActiveFocus(() => props.active, wrapper);
 
   createEffect(() => {
-    hosts();
+    const maximum = Math.max(hosts().length - 1, 0);
+    if (selectedIndex() > maximum) setSelectedIndex(maximum);
     scrollbox()?.scrollChildIntoView(`host-row-${selectedIndex()}`);
   });
 
@@ -132,7 +114,11 @@ export function HostsPanel(props: HostsPanelProps) {
       focusedBorderColor={colors.blue}
       title="[0] Hosts"
       titleAlignment="left"
-      bottomTitle={`${hosts().filter((host) => host.connected).length}/${hosts().length} connected`}
+      bottomTitle={
+        connectionError()
+          ? "connection failed"
+          : `${hostsStore.connectedHosts().length}/${hosts().length} connected`
+      }
       bottomTitleAlignment="right"
     >
       <scrollbox
@@ -142,14 +128,16 @@ export function HostsPanel(props: HostsPanelProps) {
         scrollY
         viewportCulling
       >
-        {hosts().map((host, index) => (
-          <HostRow
-            host={host}
-            connected={host.connected}
-            id={`host-row-${index}`}
-            focused={props.active && selectedIndex() === index}
-          />
-        ))}
+        <For each={hosts()}>
+          {(host, index) => (
+            <HostRow
+              host={host}
+              connected={hostsStore.isConnected(host)}
+              id={`host-row-${index()}`}
+              focused={props.active && selectedIndex() === index()}
+            />
+          )}
+        </For>
       </scrollbox>
     </box>
   );

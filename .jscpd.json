@@ -1,0 +1,10 @@
+{
+  "path": ["sesh-tui/src", "sesh-tui/tests"],
+  "minLines": 5,
+  "minTokens": 35,
+  "threshold": 0,
+  "reporters": ["console", "silent"],
+  "gitignore": true,
+  "ignore": ["**/vendor/**"],
+  "noTips": true
+}

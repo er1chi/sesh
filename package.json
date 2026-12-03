@@ -1,1 +1,29 @@
-{"dependencies": {}}
+{
+  "private": true,
+  "scripts": {
+    "format": "oxfmt sesh-tui/index.tsx sesh-tui/src sesh-tui/tests",
+    "format:check": "oxfmt --check sesh-tui/index.tsx sesh-tui/src sesh-tui/tests",
+    "lint:code": "cd sesh-tui && bun run lint",
+    "lint:staged": "lint-staged",
+    "lint": "bun run format:check && bun run lint:code",
+    "duplication": "jscpd --config .jscpd.json",
+    "knip": "knip --directory sesh-tui",
+    "test": "cd sesh-tui && bun test",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "9.1.7",
+    "jscpd": "5",
+    "knip": "6.32.2",
+    "lint-staged": "17.2.0",
+    "oxfmt": "0.61.0"
+  },
+  "lint-staged": {
+    "sesh-tui/{index.tsx,src/**/*.{js,jsx,ts,tsx},tests/**/*.{js,jsx,ts,tsx}}": [
+      "oxfmt --write",
+      "cd sesh-tui && bunx oxlint --deny-warnings"
+    ],
+    "*.{json,jsonc}": "oxfmt --write",
+    "sesh-tui/*.{json,jsonc}": "oxfmt --write"
+  }
+}

@@ -1,25 +1,28 @@
 {
   "name": "sesh-tui",
-  "module": "index.ts",
-  "type": "module",
   "private": true,
+  "type": "module",
+  "module": "index.tsx",
   "scripts": {
+    "lint": "oxlint --deny-warnings index.tsx src tests",
     "start": "bun run index.tsx"
   },
-  "devDependencies": {
-    "@types/bun": "latest"
-  },
-  "peerDependencies": {
-    "typescript": "^7"
-  },
   "dependencies": {
+    "@ff-labs/fff-bun": "0.10.1",
     "@opentui/core": "^0.4.5",
     "@opentui/keymap": "^0.4.5",
     "@opentui/solid": "^0.4.5",
     "@tuiparts/dialog": "./vendor/tuiparts-dialog",
-    "@tuiparts/solid": "0.0.3",
     "@tuiparts/toast": "./vendor/tuiparts-toast",
     "arktype": "2.2.3",
     "solid-js": "^1.9.14"
+  },
+  "devDependencies": {
+    "@oxlint/plugins": "1.79.0",
+    "@types/bun": "latest",
+    "oxlint": "1.79.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
   }
 }

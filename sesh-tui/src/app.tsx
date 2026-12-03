@@ -3,14 +3,21 @@ import { StatusBar } from "@/components/status-bar";
 import { Toolbar } from "@/components/toolbar";
 import { HostsPanel } from "@/panels/hosts/hosts-panel";
 import { SessionsPanel } from "@/panels/sessions/sessions-panel";
-import { APP_NAME, colors, sessions, type Zone } from "@/types";
+import { APP_NAME, colors, type Zone } from "@/types";
 import { moveInList } from "@/utils/navigation";
 import { reactiveMatcherFromSignal, useBindings } from "@opentui/keymap/solid";
 import { useRenderer } from "@opentui/solid";
 import { useDialogState } from "@tuiparts/dialog/solid";
 import { createEffect, createSignal, onMount } from "solid-js";
 
-const zones: Zone[] = ["search", "toolbar", "hosts", "sessions", "resume"];
+const zones: Zone[] = [
+  "search",
+  "toolbar",
+  "hosts",
+  "sessions",
+  "agent-picker",
+  "resume",
+];
 type PanelZone = Extract<Zone, "hosts" | "sessions">;
 
 export function App() {
@@ -32,6 +39,15 @@ export function App() {
 
   const moveZone = (offset: number) => {
     setZone((current) => moveInList(zones, current, offset));
+  };
+
+  const sessionsPanelZone = () => {
+    const currentZone = zone();
+    return currentZone === "sessions" ||
+      currentZone === "agent-picker" ||
+      currentZone === "resume"
+      ? currentZone
+      : null;
   };
 
   createEffect(() => {
@@ -120,16 +136,7 @@ export function App() {
           active={zone() === "hosts"}
           onFocusSessions={() => setZone("sessions")}
         />
-        <SessionsPanel
-          sessions={sessions}
-          active={
-            zone() === "sessions"
-              ? "sessions"
-              : zone() === "resume"
-                ? "resume"
-                : null
-          }
-        />
+        <SessionsPanel active={sessionsPanelZone()} />
       </box>
 
       <StatusBar zone={zone()} />
